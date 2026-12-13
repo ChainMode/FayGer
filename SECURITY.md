@@ -6,7 +6,7 @@ Security fixes and advisories apply to the active Rust workspace baseline on `ma
 
 | Component / Workspace | Version / Branch | Supported |
 | --- | --- | --- |
-| `fayger` Rust Workspace (`release/dev/core`), Hardware SDK (`release/hardware-sdk`), Mobile Kit (`release/mobile`) & Specs (`docs/`) | `main` / `0.3.x (latest: v0.3.1)` | Yes |
+| `fayger` Rust Workspace (`release/dev/core`), Hardware SDK (`release/hardware-sdk`), Mobile Kit (`release/mobile`) & Specs (`docs/`) | `main` / `0.3.x (latest: v0.3.2)` | Yes |
 | Earlier milestone snapshots | `< 0.3.0` (`0.1.x`, `0.2.x`, `0.3.0-rc.*`) | No |
 
 ## Security Scope
@@ -17,8 +17,8 @@ Security fixes and advisories apply to the active Rust workspace baseline on `ma
    - Out-of-bounds reads, integer overflows, malformed CBOR canonicalization, section-index spoofing, memory exhaustion during `BuF` parsing, or signature/digest verification bypasses in the load chain.
 2. **Capability Intersection & CAP Double-Gate (`fayger-runtime`, `fayger-cap`, `fayger-cli`)**:
    - Any execution path bypassing the strict `BuF ∩ HostPool ∩ PerFayPolicy` capability intersection, explicit `Faying` Mandate expiration/revocation checks, `G0` Human Prime takeover preemption, or `CAP` `1.0` `D-1..D-7` policy evaluation before invoking Host drivers.
-3. **Encrypted `FayID` Vault & Brain API Key Isolation (`fayger-cli/src/wallet.rs`, `brain.rs`)**:
-   - Exposure of plaintext `Human ID` seeds, unsealed Brain LLM API keys in `GET` responses / `engine_state.json` / subprocess `argv`, or bypass of `Ego` output secret scrubbing.
+3. **Encrypted `FayID` Vault, Channel Facets (`chn_`) & Brain API Key Isolation (`fayger-cli/src/wallet.rs`, `presence.rs`, `brain.rs`)**:
+   - Exposure of plaintext `Human ID` seeds or root `hid_` / `ifay_` leakage across registration-free `/.well-known/ifay-presence/*` wire envelopes (`ROOT_ID_LEAKAGE_FORBIDDEN`), incomplete zeroization of burned `chn_` subkeys on unilateral `SEVER` disconnect, unsealed Brain LLM API keys in `GET` responses / `engine_state.json` / subprocess `argv`, or bypass of `Ego` output secret scrubbing.
 4. **Embodied Hardware `FHBP/1.0` Physical Safety Envelopes & `G0` Halt (`hardware_hub.rs`, `release/hardware-sdk/`)**:
    - Bypass of deterministic `PHYSICAL_ENVELOPE_EXCEEDED` bounds checks before actuation, high-risk `CAP` confirmation holds (e.g., CNC spindle actuation), or failure to cascade `G0` emergency safe-halt directives across local twins and C99 firmware bridges.
 5. **Sandboxed `real_exec` Syscalls, Resource Quotas & Zero-PII Diagnostics (`os_control.rs`, `doctor.rs`)**:

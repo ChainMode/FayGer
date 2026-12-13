@@ -19,7 +19,7 @@
 //! assert!(text.contains("Terminated"));
 //! ```
 
-#![doc(html_root_url = "https://docs.rs/fayger-cli/0.3.1")]
+#![doc(html_root_url = "https://docs.rs/fayger-cli/0.3.2")]
 
 pub mod args;
 pub mod brain;
@@ -39,10 +39,11 @@ pub mod live_ifay;
 pub mod merit;
 pub mod mobile_html;
 pub mod os_control;
+pub mod presence;
 pub mod soul;
 pub mod wallet;
 
-pub use args::{parse_args, usage_text, Command, PackSpec, WalletSubcommand};
+pub use args::{parse_args, usage_text, Command, PackSpec, PresenceSubcommand, WalletSubcommand};
 pub use brain::{
     BrainTestReport, EgoBindingConfig, ExternalLlmConfig, FayBrainConfig, FayBrainView,
 };
@@ -94,6 +95,20 @@ pub use merit::{
 pub use os_control::{
     probe_os_permissions, OsPermissionItem, OsPermissionRequestReceipt,
     ALLOWED_PROCESS_EXEC_COMMANDS,
+};
+pub use presence::{
+    contains_forbidden_root_id, derive_channel_facet_raw, get_presence_status, hkdf_sha256_32,
+    matches_channel_facet_public_key, normalize_channel_platform_id, presence_checkin,
+    presence_checkout, presence_connect_peer, presence_discover, presence_promote_peer,
+    presence_seed_demo_scenario, set_sandbox_outage, well_known_checkin, well_known_checkout,
+    well_known_discover, well_known_renew, ActiveChannelFacetView, BurnedFacetRecord,
+    ChannelSessionStatus, CheckInInput, CheckoutMode, DerivedChannelFacetMaterial,
+    DirectoryListingRecord, PeerChannelLink, PeerContactView, PeerLinkStatus,
+    PresenceCheckInReceipt, PresenceCheckOutReceipt, PresenceProfileCard, PresenceRenewReceipt,
+    PresenceStatusSnapshot, PromotePeerReceipt, SandboxOutageToggleReceipt, SeverChannelReport,
+    CHANNEL_FACET_DEFAULT_TTL_SEC, CHANNEL_FACET_DOMAIN, CHANNEL_FACET_PREFIX,
+    DIRECT_TRUSTED_PLATFORM_ID, LOCAL_SANDBOX_TARGET, PRESENCE_DOMAIN, PRESENCE_PROTOCOL_VERSION,
+    PRESENCE_STATE_SCHEMA_VERSION, PRESENCE_WELL_KNOWN_PREFIX,
 };
 pub use soul::{
     create_soul_buf_bytes, extract_soul_from_buf, SoulKind, SoulPackageMetadata,
@@ -303,6 +318,7 @@ fn dispatch(command: &Command, out: &mut dyn Write) -> Result<(), CliError> {
             Ok(())
         }
         Command::Wallet { subcommand } => dispatch_wallet(subcommand, out),
+        Command::Presence { subcommand } => dispatch_presence(subcommand, out),
         Command::SoulCreate {
             kind,
             name,
@@ -527,6 +543,220 @@ fn dispatch_wallet(sub: &WalletSubcommand, out: &mut dyn Write) -> Result<(), Cl
                         grant.expires_at_unix
                     ),
                 )
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn dispatch_presence(sub: &PresenceSubcommand, out: &mut dyn Write) -> Result<(), CliError> {
+    match sub {
+        PresenceSubcommand::Status { state_dir, json } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let preferred = FayGerEngine::open(&dir)
+                .ok()
+                .and_then(|e| e.preferred_mounted_fay_id());
+            let snap = get_presence_status(&dir, preferred.as_deref())?;
+            if *json {
+                write_json_pretty(out, &snap)
+            } else {
+                write_out(out, &snap.render_text())
+            }
+        }
+        PresenceSubcommand::Checkin {
+            platform,
+            fay_id,
+            url,
+            role,
+            tags,
+            ttl_secs,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let fallback_fay = if fay_id.is_some() {
+                fay_id.clone()
+            } else {
+                FayGerEngine::open(&dir)
+                    .ok()
+                    .and_then(|e| e.preferred_mounted_fay_id())
+            };
+            let receipt = presence_checkin(
+                &dir,
+                &CheckInInput {
+                    owner_fay_id: fallback_fay,
+                    platform_id: platform.clone(),
+                    target_url: url.clone(),
+                    role: role.clone(),
+                    tags: tags.clone(),
+                    summary: None,
+                    ttl_sec: *ttl_secs,
+                },
+            )?;
+            if *json {
+                write_json_pretty(out, &receipt)
+            } else {
+                writeln_out(
+                    out,
+                    &format!(
+                        "Registration-Free Presence Check-In ONLINE\n  platform_id:                {}\n  channel_id (chn_):          {}\n  channel_public_key_hex:     {}\n  target_url:                 {}\n  expires_at_sec:             {}\n  zero_root_id_leak_verified: {}",
+                        receipt.platform_id,
+                        receipt.channel_id,
+                        receipt.channel_public_key_hex,
+                        receipt.target_url,
+                        receipt.expires_at_sec,
+                        receipt.zero_root_id_leak_verified
+                    ),
+                )
+            }
+        }
+        PresenceSubcommand::Renew {
+            platform,
+            fay_id,
+            ttl_secs,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let receipt =
+                crate::presence::presence_renew(&dir, fay_id.as_deref(), platform, *ttl_secs)?;
+            if *json {
+                write_json_pretty(out, &receipt)
+            } else {
+                writeln_out(
+                    out,
+                    &format!(
+                        "Presence Lease RENEWED\n  platform_id:    {}\n  channel_id:     {}\n  expires_at_sec: {}",
+                        receipt.platform_id, receipt.channel_id, receipt.expires_at_sec
+                    ),
+                )
+            }
+        }
+        PresenceSubcommand::Checkout {
+            platform,
+            mode,
+            fay_id,
+            reason,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let parsed_mode = CheckoutMode::parse(mode)?;
+            let receipt = presence_checkout(
+                &dir,
+                fay_id.as_deref(),
+                platform,
+                parsed_mode,
+                reason.as_deref(),
+            )?;
+            if *json {
+                write_json_pretty(out, &receipt)
+            } else {
+                let sever_summary = receipt.sever_report.as_ref().map_or_else(
+                    || "preserved".to_owned(),
+                    |r| {
+                        format!(
+                            "severed_links={}, disconnected=[{}], still_reachable=[{}]",
+                            r.severed_links_count,
+                            r.disconnected_peers.join(", "),
+                            r.still_reachable_peers.join(", ")
+                        )
+                    },
+                );
+                writeln_out(
+                    out,
+                    &format!(
+                        "Presence Check-Out ({})\n  platform_id:         {}\n  channel_id:          {}\n  remote_checkout_ack: {}\n  local_key_destroyed: {}\n  peer_impact:         {}",
+                        receipt.mode.as_str(),
+                        receipt.platform_id,
+                        receipt.channel_id,
+                        receipt.remote_checkout_ack,
+                        receipt.local_key_destroyed,
+                        sever_summary
+                    ),
+                )
+            }
+        }
+        PresenceSubcommand::ConnectPeer {
+            peer,
+            platform,
+            fay_id,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let view = presence_connect_peer(&dir, fay_id.as_deref(), peer, platform)?;
+            if *json {
+                write_json_pretty(out, &view)
+            } else {
+                writeln_out(
+                    out,
+                    &format!(
+                        "Connected Peer via Channel Facet\n  peer_id:          {}\n  reachable:        {}\n  active_platforms: {}",
+                        view.peer_id,
+                        view.reachable,
+                        view.active_platforms.join(", ")
+                    ),
+                )
+            }
+        }
+        PresenceSubcommand::Promote {
+            peer,
+            from_platform,
+            fay_id,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let receipt = presence_promote_peer(&dir, fay_id.as_deref(), peer, from_platform)?;
+            if *json {
+                write_json_pretty(out, &receipt)
+            } else {
+                writeln_out(
+                    out,
+                    &format!(
+                        "Promoted Peer to Isolated Direct Trusted Channel\n  peer_id:            {}\n  from_platform_id:   {} ({})\n  target_platform_id: {} ({})\n  reachable:          {}",
+                        receipt.peer_id,
+                        receipt.from_platform_id,
+                        receipt.from_channel_id,
+                        receipt.target_platform_id,
+                        receipt.direct_channel_id,
+                        receipt.reachable
+                    ),
+                )
+            }
+        }
+        PresenceSubcommand::Discover {
+            url,
+            query,
+            tags,
+            platform,
+            state_dir,
+            json,
+        } => {
+            let dir = resolve_state_dir(state_dir.as_deref());
+            let listings =
+                presence_discover(&dir, url.as_deref(), query, tags, platform.as_deref())?;
+            if *json {
+                write_json_pretty(
+                    out,
+                    &serde_json::json!({ "ok": true, "listings": listings }),
+                )
+            } else {
+                let mut text = format!("Discovered {} online chn_ listing(s):\n", listings.len());
+                for item in &listings {
+                    let _ = std::fmt::Write::write_fmt(
+                        &mut text,
+                        format_args!(
+                            "  - [{}] {} expires={} card={}\n",
+                            item.platform_id,
+                            item.channel_id,
+                            item.expires_at_sec,
+                            item.profile_card
+                        ),
+                    );
+                }
+                write_out(out, &text)
             }
         }
     }

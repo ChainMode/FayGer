@@ -1,6 +1,6 @@
-# FayGer Mobile Pocket Guardian (`release/mobile/`) / 移动端随身监护套件
+# FayGer Mobile Pocket Guardian (`release/mobile/`, `v0.3.2`) / 移动端随身监护套件
 
-**FayGer Pocket Guardian** empowers the **Human Prime** (`人类原型`) to supervise mounted `iFay` / `coFay` souls, toggle explicit **Faying** mandates, approve or reject high-risk **CAP** capability requests, inspect **FayID** & **GMChain** (`公誉链`) / **MeriToken** (`美誉值`, `μ`) standing, monitor `FHBP/1.0` embodied hardware **Host** (`宿主`) telemetry, and press the **Red `G0` Emergency Brake** from any smartphone on the local network.
+**FayGer Pocket Guardian** (`v0.3.2`) empowers the **Human Prime** (`人类原型`) to supervise mounted `iFay` / `coFay` souls, toggle explicit **Faying** mandates, one-tap **`HIDE` / `SEVER`** online `chn_` channel facets across third-party platforms, approve or reject high-risk **CAP** capability requests, inspect **FayID** & **GMChain** (`公誉链`) / **MeriToken** (`美誉值`, `μ`) standing, monitor `FHBP/1.0` embodied hardware **Host** (`宿主`) telemetry, and press the **Red `G0` Emergency Brake** from any smartphone on the local network.
 
 ---
 

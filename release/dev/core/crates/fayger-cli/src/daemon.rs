@@ -11,6 +11,13 @@ use crate::hardware_hub::PHYSICAL_ENVELOPE_EXCEEDED_CODE;
 use crate::merit::{parse_positive_mu_to_raw, MeritAddInput, MeritConsumeInput};
 use crate::mobile_html::{mobile_guardian_html, mobile_webmanifest_json};
 use crate::os_control::open_browser_nonblocking;
+use crate::presence::{
+    get_presence_status, presence_checkin, presence_checkout, presence_connect_peer,
+    presence_discover, presence_promote_peer, presence_renew, presence_seed_demo_scenario,
+    set_sandbox_outage, well_known_checkin, well_known_checkout, well_known_discover,
+    well_known_renew, CheckInInput, CheckoutMode, CHANNEL_FACET_DEFAULT_TTL_SEC,
+    PRESENCE_WELL_KNOWN_PREFIX,
+};
 use crate::soul::SoulKind;
 use crate::wallet::{
     derive_cofay, derive_ifay, exchange_auth_grant, init_wallet, issue_dynamic_code, show_wallet,
@@ -20,7 +27,7 @@ use serde_json::{json, Value};
 use std::collections::BTreeSet;
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
@@ -90,11 +97,12 @@ pub fn spawn_daemon_with_gmchain(
         detail: err.to_string(),
     })?;
     let shared_engine = Arc::new(Mutex::new(engine));
+    let state_dir_arc = Arc::new(state_dir.to_path_buf());
     let shutdown = Arc::new(AtomicBool::new(false));
     let shutdown_clone = Arc::clone(&shutdown);
 
     let join_handle = thread::spawn(move || {
-        accept_loop(&listener, &shared_engine, &shutdown_clone);
+        accept_loop(&listener, &shared_engine, &state_dir_arc, &shutdown_clone);
     });
 
     Ok(FaygerDaemonHandle {
@@ -166,14 +174,16 @@ pub fn serve_blocking_full(
     }
 
     let shared_engine = Arc::new(Mutex::new(engine));
+    let state_dir_arc = Arc::new(state_dir.to_path_buf());
     let shutdown = Arc::new(AtomicBool::new(false));
-    accept_loop(&listener, &shared_engine, &shutdown);
+    accept_loop(&listener, &shared_engine, &state_dir_arc, &shutdown);
     Ok(())
 }
 
 fn accept_loop(
     listener: &TcpListener,
     shared_engine: &Arc<Mutex<FayGerEngine>>,
+    state_dir: &Arc<PathBuf>,
     shutdown: &Arc<AtomicBool>,
 ) {
     for incoming in listener.incoming() {
@@ -187,8 +197,9 @@ fn accept_loop(
             break;
         }
         let engine_ref = Arc::clone(shared_engine);
+        let dir_ref = Arc::clone(state_dir);
         thread::spawn(move || {
-            handle_connection(stream, &engine_ref);
+            handle_connection(stream, &engine_ref, &dir_ref);
         });
     }
 }
@@ -196,6 +207,7 @@ fn accept_loop(
 struct HttpRequest {
     method: String,
     path: String,
+    query: Option<String>,
     body: Vec<u8>,
 }
 
@@ -231,6 +243,12 @@ impl HttpResponse {
         resp
     }
 
+    fn json_status<T: Serialize>(status_code: u16, val: &T) -> Self {
+        let mut resp = Self::json_ok(val);
+        resp.status_code = status_code;
+        resp
+    }
+
     fn json_err(status_code: u16, message: &str) -> Self {
         let payload = if message.contains(PHYSICAL_ENVELOPE_EXCEEDED_CODE) {
             json!({
@@ -250,7 +268,11 @@ impl HttpResponse {
     }
 }
 
-fn handle_connection(mut stream: TcpStream, shared_engine: &Arc<Mutex<FayGerEngine>>) {
+fn handle_connection(
+    mut stream: TcpStream,
+    shared_engine: &Arc<Mutex<FayGerEngine>>,
+    state_dir: &Path,
+) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
@@ -264,7 +286,7 @@ fn handle_connection(mut stream: TcpStream, shared_engine: &Arc<Mutex<FayGerEngi
             body: Vec::new(),
         }
     } else {
-        route_request(&req, shared_engine)
+        route_request(&req, shared_engine, state_dir)
     };
     let _ = write_http_response(&mut stream, &resp);
 }
@@ -278,7 +300,17 @@ fn read_http_request(stream: &TcpStream) -> Option<HttpRequest> {
     let mut parts = request_line.split_whitespace();
     let method = parts.next()?.to_uppercase();
     let raw_target = parts.next()?;
-    let path = raw_target.split('?').next().unwrap_or("/").to_owned();
+    let (path, query) = match raw_target.split_once('?') {
+        Some((p, q)) => (
+            if p.is_empty() {
+                "/".to_owned()
+            } else {
+                p.to_owned()
+            },
+            Some(q.to_owned()),
+        ),
+        None => (raw_target.to_owned(), None),
+    };
 
     let mut content_length: usize = 0;
     loop {
@@ -301,7 +333,12 @@ fn read_http_request(stream: &TcpStream) -> Option<HttpRequest> {
     if content_length > 0 {
         reader.read_exact(&mut body).ok()?;
     }
-    Some(HttpRequest { method, path, body })
+    Some(HttpRequest {
+        method,
+        path,
+        query,
+        body,
+    })
 }
 
 fn write_http_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::Result<()> {
@@ -312,7 +349,9 @@ fn write_http_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
         409 => "Conflict",
+        503 => "Service Unavailable",
         _ => "Internal Server Error",
     };
     let head = format!(
@@ -327,7 +366,11 @@ fn write_http_response(stream: &mut TcpStream, resp: &HttpResponse) -> std::io::
 }
 
 #[allow(clippy::too_many_lines)]
-fn route_request(req: &HttpRequest, shared_engine: &Arc<Mutex<FayGerEngine>>) -> HttpResponse {
+fn route_request(
+    req: &HttpRequest,
+    shared_engine: &Arc<Mutex<FayGerEngine>>,
+    state_dir: &Path,
+) -> HttpResponse {
     if req.method == "GET" && (req.path == "/" || req.path == "/index.html") {
         return HttpResponse::html(dashboard_index_html());
     }
@@ -340,6 +383,16 @@ fn route_request(req: &HttpRequest, shared_engine: &Arc<Mutex<FayGerEngine>>) ->
             content_type: "application/manifest+json; charset=utf-8",
             body: mobile_webmanifest_json().as_bytes().to_vec(),
         };
+    }
+
+    // 标准开放免注册在场协议端点（/.well-known/ifay-presence/*），不持有 engine 全局锁以支持本机回环联调
+    if req.path.starts_with(PRESENCE_WELL_KNOWN_PREFIX) {
+        return route_well_known_presence(req, state_dir);
+    }
+
+    // 守护进程在场与渠道账本管理 API（/api/v1/presence/*）
+    if req.path == "/api/v1/presence" || req.path.starts_with("/api/v1/presence/") {
+        return route_api_presence(req, shared_engine, state_dir);
     }
 
     let Ok(mut engine) = shared_engine.lock() else {
@@ -846,4 +899,406 @@ const fn hex_nibble(b: u8) -> Option<u8> {
         b'A'..=b'F' => Some(b - b'A' + 10),
         _ => None,
     }
+}
+
+fn route_well_known_presence(req: &HttpRequest, state_dir: &Path) -> HttpResponse {
+    let discover_path = format!("{PRESENCE_WELL_KNOWN_PREFIX}/discover");
+    let checkin_path = format!("{PRESENCE_WELL_KNOWN_PREFIX}/checkin");
+    let renew_path = format!("{PRESENCE_WELL_KNOWN_PREFIX}/renew");
+    let checkout_path = format!("{PRESENCE_WELL_KNOWN_PREFIX}/checkout");
+
+    if req.path == discover_path {
+        if req.method != "GET" {
+            return HttpResponse::json_status(
+                405,
+                &json!({ "ok": false, "error": "METHOD_NOT_ALLOWED" }),
+            );
+        }
+        let q = query_param(req.query.as_deref(), "q")
+            .or_else(|| query_param(req.query.as_deref(), "query"))
+            .unwrap_or_default();
+        let tags = query_param(req.query.as_deref(), "tags")
+            .map(|raw| split_csv_vec(&raw))
+            .unwrap_or_default();
+        let platform = query_param(req.query.as_deref(), "platform");
+        return match well_known_discover(state_dir, &q, &tags, platform.as_deref()) {
+            Ok((code, val)) => HttpResponse::json_status(code, &val),
+            Err(err) => cli_err_to_http(&err),
+        };
+    }
+
+    if req.path != checkin_path && req.path != renew_path && req.path != checkout_path {
+        return HttpResponse::json_status(404, &json!({ "ok": false, "error": "NOT_FOUND" }));
+    }
+    if req.method != "POST" {
+        return HttpResponse::json_status(
+            405,
+            &json!({ "ok": false, "error": "METHOD_NOT_ALLOWED" }),
+        );
+    }
+    let Ok(envelope) = serde_json::from_slice::<Value>(&req.body) else {
+        return HttpResponse::json_status(400, &json!({ "ok": false, "error": "LEASE_INVALID" }));
+    };
+
+    let outcome = if req.path == checkin_path {
+        well_known_checkin(state_dir, &envelope)
+    } else if req.path == renew_path {
+        well_known_renew(state_dir, &envelope)
+    } else {
+        well_known_checkout(state_dir, &envelope)
+    };
+
+    match outcome {
+        Ok((code, val)) => HttpResponse::json_status(code, &val),
+        Err(err) => cli_err_to_http(&err),
+    }
+}
+
+#[allow(clippy::too_many_lines)]
+fn route_api_presence(
+    req: &HttpRequest,
+    shared_engine: &Arc<Mutex<FayGerEngine>>,
+    state_dir: &Path,
+) -> HttpResponse {
+    let preferred_fay = shared_engine
+        .lock()
+        .ok()
+        .and_then(|e| e.preferred_mounted_fay_id());
+
+    match (req.method.as_str(), req.path.as_str()) {
+        ("GET", "/api/v1/presence" | "/api/v1/presence/status") => map_cli_res(
+            get_presence_status(state_dir, preferred_fay.as_deref()),
+            false,
+        ),
+        ("POST", "/api/v1/presence/checkin") => {
+            let body = parse_json_body(&req.body);
+            let platform_id = body
+                .get("platform_id")
+                .or_else(|| body.get("platformId"))
+                .or_else(|| body.get("platform"))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_owned();
+            let owner_fay_id = body
+                .get("owner_fay_id")
+                .or_else(|| body.get("fay_id"))
+                .or_else(|| body.get("ownerFayId"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or(preferred_fay);
+            let target_url = body
+                .get("target_url")
+                .or_else(|| body.get("url"))
+                .or_else(|| body.get("targetUrl"))
+                .and_then(Value::as_str)
+                .map(str::to_owned);
+            let role = body
+                .get("role")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| {
+                    body.get("profile_card")
+                        .or_else(|| body.get("profileCard"))
+                        .and_then(|c| c.get("role"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                });
+            let tags = extract_tags_flexible(&body);
+            let summary = body
+                .get("summary")
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+                .or_else(|| {
+                    body.get("profile_card")
+                        .or_else(|| body.get("profileCard"))
+                        .and_then(|c| c.get("summary"))
+                        .and_then(Value::as_str)
+                        .map(str::to_owned)
+                });
+            let ttl_sec = body
+                .get("ttl_sec")
+                .or_else(|| body.get("ttl_secs"))
+                .or_else(|| body.get("ttlSec"))
+                .and_then(Value::as_u64)
+                .unwrap_or(CHANNEL_FACET_DEFAULT_TTL_SEC);
+
+            let res = presence_checkin(
+                state_dir,
+                &CheckInInput {
+                    owner_fay_id,
+                    platform_id,
+                    target_url,
+                    role,
+                    tags,
+                    summary,
+                    ttl_sec,
+                },
+            );
+            if let Ok(ref r) = res {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_checkin",
+                        json!({
+                            "platform_id": r.platform_id,
+                            "channel_id": r.channel_id,
+                            "target_url": r.target_url,
+                            "expires_at_sec": r.expires_at_sec,
+                        }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        ("POST", "/api/v1/presence/renew") => {
+            let body = parse_json_body(&req.body);
+            let platform_id = body
+                .get("platform_id")
+                .or_else(|| body.get("platformId"))
+                .or_else(|| body.get("platform"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let owner_fay_id = body
+                .get("owner_fay_id")
+                .or_else(|| body.get("fay_id"))
+                .and_then(Value::as_str);
+            let ttl_sec = body
+                .get("ttl_sec")
+                .or_else(|| body.get("ttl_secs"))
+                .or_else(|| body.get("ttlSec"))
+                .and_then(Value::as_u64)
+                .unwrap_or(CHANNEL_FACET_DEFAULT_TTL_SEC);
+            let res = presence_renew(state_dir, owner_fay_id, platform_id, ttl_sec);
+            if let Ok(ref r) = res {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_renew",
+                        json!({
+                            "platform_id": r.platform_id,
+                            "channel_id": r.channel_id,
+                            "expires_at_sec": r.expires_at_sec,
+                        }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        ("POST", "/api/v1/presence/checkout") => {
+            let body = parse_json_body(&req.body);
+            let platform_id = body
+                .get("platform_id")
+                .or_else(|| body.get("platformId"))
+                .or_else(|| body.get("platform"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let mode_raw = body.get("mode").and_then(Value::as_str).unwrap_or("HIDE");
+            let mode = match CheckoutMode::parse(mode_raw) {
+                Ok(m) => m,
+                Err(err) => return cli_err_to_http(&err),
+            };
+            let owner_fay_id = body
+                .get("owner_fay_id")
+                .or_else(|| body.get("fay_id"))
+                .and_then(Value::as_str);
+            let reason = body.get("reason").and_then(Value::as_str);
+            let res = presence_checkout(state_dir, owner_fay_id, platform_id, mode, reason);
+            if let Ok(ref r) = res {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_checkout",
+                        json!({
+                            "platform_id": r.platform_id,
+                            "channel_id": r.channel_id,
+                            "mode": r.mode.as_str(),
+                            "remote_checkout_ack": r.remote_checkout_ack,
+                            "local_key_destroyed": r.local_key_destroyed,
+                        }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        ("POST", "/api/v1/presence/connect-peer") => {
+            let body = parse_json_body(&req.body);
+            let peer_id = body
+                .get("peer_id")
+                .or_else(|| body.get("peer"))
+                .or_else(|| body.get("peerId"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let platform_id = body
+                .get("platform_id")
+                .or_else(|| body.get("platformId"))
+                .or_else(|| body.get("platform"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let owner_fay_id = body
+                .get("owner_fay_id")
+                .or_else(|| body.get("fay_id"))
+                .and_then(Value::as_str);
+            let res = presence_connect_peer(state_dir, owner_fay_id, peer_id, platform_id);
+            if let Ok(ref r) = res {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_connect_peer",
+                        json!({
+                            "peer_id": r.peer_id,
+                            "platform_id": platform_id,
+                            "active_platforms": r.active_platforms,
+                        }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        ("POST", "/api/v1/presence/promote") => {
+            let body = parse_json_body(&req.body);
+            let peer_id = body
+                .get("peer_id")
+                .or_else(|| body.get("peer"))
+                .or_else(|| body.get("peerId"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let from_platform = body
+                .get("from_platform_id")
+                .or_else(|| body.get("from_platform"))
+                .or_else(|| body.get("fromPlatformId"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let owner_fay_id = body
+                .get("owner_fay_id")
+                .or_else(|| body.get("fay_id"))
+                .and_then(Value::as_str);
+            let res = presence_promote_peer(state_dir, owner_fay_id, peer_id, from_platform);
+            if let Ok(ref r) = res {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_promote_peer",
+                        json!({
+                            "peer_id": r.peer_id,
+                            "from_platform_id": r.from_platform_id,
+                            "target_platform_id": r.target_platform_id,
+                            "direct_channel_id": r.direct_channel_id,
+                        }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        ("POST", "/api/v1/presence/demo-seed") => {
+            let body = parse_json_body(&req.body);
+            let owner_fay_id = body
+                .get("owner_fay_id")
+                .or_else(|| body.get("fay_id"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or(preferred_fay);
+            let res = presence_seed_demo_scenario(state_dir, owner_fay_id.as_deref());
+            if res.is_ok() {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_demo_seeded",
+                        json!({ "peers": ["peer_alice_recruiter", "peer_bob_rustacean", "peer_carol_cofounder"] }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        ("GET", "/api/v1/presence/discover") => {
+            let q = query_param(req.query.as_deref(), "q")
+                .or_else(|| query_param(req.query.as_deref(), "query"))
+                .unwrap_or_default();
+            let tags = query_param(req.query.as_deref(), "tags")
+                .map(|raw| split_csv_vec(&raw))
+                .unwrap_or_default();
+            let url = query_param(req.query.as_deref(), "url");
+            let platform = query_param(req.query.as_deref(), "platform");
+            match presence_discover(state_dir, url.as_deref(), &q, &tags, platform.as_deref()) {
+                Ok(listings) => HttpResponse::json_ok(&json!({ "ok": true, "listings": listings })),
+                Err(err) => cli_err_to_http(&err),
+            }
+        }
+        ("POST", "/api/v1/presence/discover") => {
+            let body = parse_json_body(&req.body);
+            let q = body
+                .get("query")
+                .or_else(|| body.get("q"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let tags = extract_tags_flexible(&body);
+            let url = body
+                .get("target_url")
+                .or_else(|| body.get("url"))
+                .and_then(Value::as_str);
+            let platform = body.get("platform").and_then(Value::as_str);
+            match presence_discover(state_dir, url, q, &tags, platform) {
+                Ok(listings) => HttpResponse::json_ok(&json!({ "ok": true, "listings": listings })),
+                Err(err) => cli_err_to_http(&err),
+            }
+        }
+        ("POST" | "PUT", "/api/v1/presence/sandbox/outage") => {
+            let body = parse_json_body(&req.body);
+            let simulate_503 = body
+                .get("simulate_503")
+                .or_else(|| body.get("simulate503"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let res = set_sandbox_outage(state_dir, simulate_503);
+            if res.is_ok() {
+                if let Ok(mut eng) = shared_engine.lock() {
+                    let _ = eng.record_presence_audit(
+                        "presence_sandbox_outage_toggled",
+                        json!({ "simulate_503": simulate_503 }),
+                    );
+                }
+            }
+            map_cli_res(res, false)
+        }
+        _ => HttpResponse::json_err(
+            404,
+            &format!("unknown presence endpoint: {} {}", req.method, req.path),
+        ),
+    }
+}
+
+fn query_param(raw_query: Option<&str>, key: &str) -> Option<String> {
+    let qs = raw_query?;
+    for pair in qs.split('&') {
+        if pair.is_empty() {
+            continue;
+        }
+        let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
+        if percent_decode(&k.replace('+', " ")) == key {
+            return Some(percent_decode(&v.replace('+', " ")));
+        }
+    }
+    None
+}
+
+fn split_csv_vec(raw: &str) -> Vec<String> {
+    raw.split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn extract_tags_flexible(body: &Value) -> Vec<String> {
+    if let Some(s) = body.get("tags").and_then(Value::as_str) {
+        return split_csv_vec(s);
+    }
+    let direct = extract_string_vec(body, "tags");
+    if !direct.is_empty() {
+        return direct;
+    }
+    if let Some(card) = body.get("profile_card").or_else(|| body.get("profileCard")) {
+        if let Some(s) = card.get("tags").and_then(Value::as_str) {
+            return split_csv_vec(s);
+        }
+        return extract_string_vec(card, "tags");
+    }
+    Vec::new()
 }

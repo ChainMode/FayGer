@@ -1,6 +1,6 @@
 name: Release - FayGer Multi-Platform Suite
 
-# Triggered exclusively on v* tags (e.g., v0.3.1), decoupled from daily CI (ci-m0.yml).
+# Triggered exclusively on v* tags (e.g., v0.3.2), decoupled from daily CI (ci-m0.yml).
 on:
   push:
     tags:
@@ -149,7 +149,7 @@ jobs:
 
           ./scripts/package-macos-dmg.sh \
             "${WORKSPACE_DIR}/fayger-aarch64-apple-darwin" \
-            "${GITHUB_REF_NAME:-v0.3.1}" \
+            "${GITHUB_REF_NAME:-v0.3.2}" \
             "${WORKSPACE_DIR}/FayGer-macos-arm64.dmg"
 
           (

@@ -50,6 +50,7 @@ use crate::os_control::{
     probe_os_permissions, request_os_permission_native, validate_app_control_params,
     validate_process_exec_command, OsPermissionItem, OsPermissionRequestReceipt,
 };
+use crate::presence::{get_presence_status, PresenceStatusSnapshot};
 use crate::soul::{create_soul_buf_bytes, extract_soul_from_buf, SoulKind, SoulPackageMetadata};
 use crate::wallet::{
     fresh_entropy_32, local_attestation_human_token, show_wallet, unix_now_secs, WalletPublicView,
@@ -459,6 +460,21 @@ pub struct DashboardSnapshot {
     /// 具身硬件终端附身中枢全部设备列表（`FHBP/1.0`）。
     #[serde(default)]
     pub hardware_devices: Vec<HardwareDeviceRecord>,
+    /// 去中心化免注册开放上线（`chn_` 渠道面相、墓碑与多渠道联系人账本）实时快照。
+    #[serde(default = "empty_presence_snapshot")]
+    pub presence: PresenceStatusSnapshot,
+}
+
+fn empty_presence_snapshot() -> PresenceStatusSnapshot {
+    PresenceStatusSnapshot {
+        schema_version: crate::presence::PRESENCE_STATE_SCHEMA_VERSION.to_owned(),
+        default_owner_fay_id: None,
+        sandbox_simulate_503: false,
+        active_facets: Vec::new(),
+        burned_facets: Vec::new(),
+        peers: Vec::new(),
+        sandbox_directory_listings: Vec::new(),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2074,6 +2090,9 @@ impl FayGerEngine {
         };
         let os_permissions = self.get_os_permissions();
         let hardware_devices = self.list_hardware_devices();
+        let preferred_fay = fays.first().map(|f| f.fay_id.as_str());
+        let presence = get_presence_status(&self.state_dir, preferred_fay)
+            .unwrap_or_else(|_| empty_presence_snapshot());
 
         Ok(DashboardSnapshot {
             fayger_version: crate::FAYGER_VERSION.to_owned(),
@@ -2089,7 +2108,25 @@ impl FayGerEngine {
             merit_config,
             os_permissions,
             hardware_devices,
+            presence,
         })
+    }
+
+    /// 返回当前已挂载的首选 `iFay` / `coFay` 标识（供免注册上线默认选中）。
+    #[must_use]
+    pub fn preferred_mounted_fay_id(&self) -> Option<String> {
+        self.data
+            .fays
+            .values()
+            .find(|s| s.metadata.kind == SoulKind::Ifay)
+            .or_else(|| self.data.fays.values().next())
+            .map(|s| s.metadata.fay_id.clone())
+    }
+
+    /// 将去中心化在场协议事件（如 `presence_checkin` / `presence_sever`）写入 SHA-256 哈希审计链。
+    pub fn record_presence_audit(&mut self, event: &str, details: Value) -> Result<(), CliError> {
+        self.append_audit(event, details)?;
+        self.save()
     }
 
     /// 列出全部具身硬件终端（内置五大标杆终端 + 外部已接入 `FHBP/1.0` 节点）。

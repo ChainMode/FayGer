@@ -711,6 +711,78 @@ pub(crate) fn load_vault_secret_by_label(
     Ok(Some(text))
 }
 
+/// 仅供 `presence` 模块在派生 `chn_` 渠道面相时读取 32 字节主种子（若保险箱尚未初始化则自动初始化；调用方用毕须立即清零）。
+pub(crate) fn load_or_init_master_seed_32(state_dir: &Path) -> Result<[u8; 32], CliError> {
+    let _ = ensure_wallet_initialized(state_dir)?;
+    let vault = load_vault(state_dir)?;
+    let mut seed_raw = [0u8; 32];
+    let bytes = vault.master_seed_hex.as_bytes();
+    if bytes.len() == 64 {
+        for (i, slot) in seed_raw.iter_mut().enumerate() {
+            let hi = hex_val(bytes[i * 2]);
+            let lo = hex_val(bytes[i * 2 + 1]);
+            *slot = (hi << 4) | lo;
+        }
+    } else {
+        seed_raw = derive_seed_bytes("fayid.fallback.v1:", bytes);
+    }
+    Ok(seed_raw)
+}
+
+/// 仅供 `presence` 模块在未显式传入 `--fay-id` 时获取或自动派生本机默认个人 `iFay` 标识。
+pub(crate) fn resolve_or_derive_default_ifay_id(state_dir: &Path) -> Result<String, CliError> {
+    let _ = ensure_wallet_initialized(state_dir)?;
+    let vault = load_vault(state_dir)?;
+    if let Some(first_ifay) = vault.derived_ifays.first() {
+        return Ok(first_ifay.ifay_id.clone());
+    }
+    if let Some(first_cofay) = vault.derived_cofays.first() {
+        return Ok(first_cofay.cofay_id.clone());
+    }
+    let rec = derive_ifay(state_dir, "PrimaryStealthSoul")?;
+    Ok(rec.ifay_id)
+}
+
+/// 使用本机保险箱密钥流加密 `chn_` 活跃子种子（磁盘绝不落盘明文子种子）。
+pub(crate) fn seal_presence_seed_32(
+    state_dir: &Path,
+    channel_id: &str,
+    seed_32: &[u8; 32],
+) -> Result<String, CliError> {
+    let _ = ensure_wallet_initialized(state_dir)?;
+    let vault = load_vault(state_dir)?;
+    Ok(seal_secret_bytes(
+        &vault.master_seed_hex,
+        &format!("chn_facet:{channel_id}"),
+        seed_32,
+    ))
+}
+
+/// 解封活跃 `chn_` 的 32 字节子种子至栈上固定数组（中间缓冲立即清零，调用方用毕须立即清零）。
+pub(crate) fn unseal_presence_seed_32(
+    state_dir: &Path,
+    channel_id: &str,
+    sealed_hex: &str,
+) -> Result<[u8; 32], CliError> {
+    let vault = load_vault(state_dir)?;
+    let mut vec_bytes = unseal_secret_hex(
+        &vault.master_seed_hex,
+        &format!("chn_facet:{channel_id}"),
+        sealed_hex,
+    )?;
+    if vec_bytes.len() != 32 {
+        vec_bytes.fill(0);
+        return Err(CliError::Io {
+            path: VAULT_FILENAME.to_owned(),
+            detail: "invalid sealed channel facet seed length (expected 32 bytes)".to_owned(),
+        });
+    }
+    let mut out = [0u8; 32];
+    out.copy_from_slice(&vec_bytes);
+    vec_bytes.fill(0);
+    Ok(out)
+}
+
 /// 获取当前 Unix 秒级时间戳。
 #[must_use]
 pub fn unix_now_secs() -> u64 {

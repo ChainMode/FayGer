@@ -942,6 +942,11 @@ fn is_canonical_fay_actor_id(id: &str) -> bool {
     is_canonical_prefixed_base32(id, "ifay_") || is_canonical_prefixed_base32(id, "cofay_")
 }
 
+/// Validates a canonical channel-scoped temporary identity (`chn_<base32>`, RFC 4648 lowercase no-pad).
+pub fn is_canonical_channel_facet_id(id: &str) -> bool {
+    is_canonical_prefixed_base32(id, "chn_")
+}
+
 fn is_canonical_prefixed_base32(id: &str, prefix: &str) -> bool {
     let Some(rest) = id.strip_prefix(prefix) else {
         return false;
@@ -1011,4 +1016,22 @@ fn encode_hex_lower(bytes: &[u8]) -> String {
         out.push(char::from(LUT[usize::from(b & 0x0f)]));
     }
     out
+}
+
+#[cfg(test)]
+mod channel_facet_tests {
+    use super::is_canonical_channel_facet_id;
+
+    #[test]
+    fn canonical_channel_facet_id_validation() {
+        assert!(is_canonical_channel_facet_id(
+            "chn_abcdefghijklmnopqrstuvwxyz234567"
+        ));
+        assert!(!is_canonical_channel_facet_id(
+            "ifay_abcdefghijklmnopqrstuvwxyz234567"
+        ));
+        assert!(!is_canonical_channel_facet_id("chn_short"));
+        assert!(!is_canonical_channel_facet_id("chn_UPPERCASEINVALID234567"));
+        assert!(!is_canonical_channel_facet_id("chn_invalid8901234567890"));
+    }
 }

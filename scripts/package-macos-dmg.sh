@@ -22,11 +22,11 @@ if [ "$(uname -s)" != "Darwin" ]; then
   exit 1
 fi
 
-# Strip optional leading 'v' so CFBundleShortVersionString is strictly numeric (e.g. 0.3.1)
+# Strip optional leading 'v' so CFBundleShortVersionString is strictly numeric (e.g. 0.3.2)
 BUNDLE_VERSION="${RAW_VERSION#v}"
 case "$BUNDLE_VERSION" in
   [0-9]*) ;;
-  *) BUNDLE_VERSION="0.3.1" ;;
+  *) BUNDLE_VERSION="0.3.2" ;;
 esac
 
 STAGE_ROOT="$(mktemp -d 2>/dev/null || mktemp -d -t fayger-dmg)"

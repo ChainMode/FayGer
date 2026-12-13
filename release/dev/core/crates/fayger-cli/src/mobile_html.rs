@@ -39,7 +39,7 @@ const MOBILE_GUARDIAN_HTML: &str = r##"<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <meta name="theme-color" content="#0f172a" />
 <link rel="manifest" href="/manifest.webmanifest" />
-<title>FayGer Mobile Guardian (v0.3.1)</title>
+<title>FayGer Mobile Guardian (v0.3.2)</title>
 <style>
   :root {
     --bg: #090d16;
@@ -186,7 +186,7 @@ const MOBILE_GUARDIAN_HTML: &str = r##"<!DOCTYPE html>
 <div class="shell">
   <header>
     <div>
-      <div class="hdr-title">fayger v0.3.1 · Mobile Guardian</div>
+      <div class="hdr-title">fayger v0.3.2 · Mobile Guardian</div>
       <div class="hdr-sub">人类原型随身监护端 · <a href="/" style="color:var(--accent)">返回桌面端</a></div>
     </div>
     <span class="pill ok" id="m-audit">Chain OK</span>
@@ -225,6 +225,15 @@ const MOBILE_GUARDIAN_HTML: &str = r##"<!DOCTYPE html>
         <span class="pill warn" id="m-apr-count">0 待批</span>
       </h2>
       <div id="m-approvals-box"></div>
+    </div>
+
+    <!-- Mobile Channel Presence Quick HIDE / SEVER Card -->
+    <div class="card">
+      <h2>
+        <span>🌐 在场渠道一键隐身 / 熔断清退</span>
+        <span class="pill" id="m-pres-count">0 活跃</span>
+      </h2>
+      <div id="m-presence-box"></div>
     </div>
 
     <!-- Embodied Hardware Quick Telemetry & Safe-Halt Monitor -->
@@ -355,6 +364,33 @@ function renderMobile() {
       </div>
     `;
   }).join('');
+
+  const pres = STATE.presence || {};
+  const facets = (pres.active_facets || []).filter(f => f.platform_id !== 'direct:trusted');
+  document.getElementById('m-pres-count').textContent = facets.length + ' 渠道';
+  const presBox = document.getElementById('m-presence-box');
+  if (!facets.length) {
+    presBox.innerHTML = '<div class="muted">当前无外部平台在线渠道面相 (<code>chn_</code>)。</div>';
+  } else {
+    presBox.innerHTML = facets.map(f => {
+      const isOnline = f.status === 'ONLINE';
+      return `
+        <div class="hw-item">
+          <div class="row" style="justify-content:space-between">
+            <strong style="font-size:13px">${esc(f.platform_id)}</strong>
+            <span class="pill ${isOnline ? 'ok' : 'warn'}">${esc(f.status)}</span>
+          </div>
+          <div class="muted" style="margin:4px 0 8px;font-family:var(--mono);word-break:break-all">
+            ${esc(f.channel_id.slice(0, 26))}...
+          </div>
+          <div class="row">
+            ${isOnline ? `<button class="btn secondary" style="flex:1" onclick="mobileCheckoutPresence('${esc(f.platform_id)}', 'HIDE')">🕶️ HIDE 隐身</button>` : ''}
+            <button class="btn danger" style="flex:1" onclick="mobileCheckoutPresence('${esc(f.platform_id)}', 'SEVER')">🔥 SEVER 清退断联</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
 }
 
 async function triggerGlobalG0() {
@@ -397,6 +433,20 @@ async function decideMobileCap(aprId, approve) {
   try {
     await api(`/api/v1/cap/approvals/${encodeURIComponent(aprId)}/decide`, 'POST', { approve });
     toast(approve ? '已远程批准执行' : '已远程拒绝');
+    await refreshMobile();
+  } catch (e) { toast(e.message); }
+}
+
+async function mobileCheckoutPresence(platform_id, mode) {
+  try {
+    const res = await api('/api/v1/presence/checkout', 'POST', {
+      platform_id,
+      mode,
+      reason: 'mobile-guardian-' + mode.toLowerCase()
+    });
+    toast(mode === 'SEVER'
+      ? `已单边清退并销毁 ${res.platform_id} 的 chn_ 子密钥`
+      : `已将 ${res.platform_id} 切换为隐身 HIDE`);
     await refreshMobile();
   } catch (e) { toast(e.message); }
 }

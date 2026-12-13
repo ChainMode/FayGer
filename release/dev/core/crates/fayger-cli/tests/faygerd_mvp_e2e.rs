@@ -1564,7 +1564,7 @@ fn faygerd_v0_3_1_mobile_pwa_and_hardware_embodiment_envelope_cap_g0_cascade_e2e
     // 1. Mobile Companion Guardian PWA (`GET /mobile` & `GET /manifest.webmanifest`)
     let (mob_code, mob_html) = http_call(addr, "GET", "/mobile", None);
     assert_eq!(mob_code, 200);
-    assert!(mob_html.contains("fayger v0.3.1 · Mobile Guardian"));
+    assert!(mob_html.contains("fayger v0.3.2 · Mobile Guardian"));
     assert!(mob_html.contains("G0 一键全端急刹"));
     assert!(!mob_html.contains("https://cdn."));
 
@@ -2014,5 +2014,345 @@ fn fayger_doctor_cli_and_http_api_produce_zero_pii_reproduction_receipt() {
     );
 
     daemon.shutdown();
+    let _ = fs::remove_dir_all(&state_dir);
+}
+
+#[test]
+fn faygerd_v0_3_2_presence_http_well_known_promote_or_and_503_unilateral_sever_e2e() {
+    let client_dir = fresh_state_dir("v032-pres-client");
+    let platform_dir = fresh_state_dir("v032-pres-remote-dir");
+
+    let mut client_daemon = spawn_daemon("127.0.0.1:0", &client_dir).expect("spawn client faygerd");
+    let mut platform_daemon =
+        spawn_daemon("127.0.0.1:0", &platform_dir).expect("spawn platform directory faygerd");
+    let client_addr = client_daemon.local_addr();
+    let platform_addr = platform_daemon.local_addr();
+    let remote_origin = platform_daemon.base_url();
+
+    // 1. Verify Dashboard Tab 8 & Mobile Guardian Presence UI cards are served offline-ready
+    let (dash_code, dash_html) = http_call(client_addr, "GET", "/", None);
+    assert_eq!(dash_code, 200);
+    assert!(dash_html.contains("8. 🌐 开放上线与断联 (Presence &amp; Channel Facets)"));
+    assert!(dash_html.contains("零原始 hid_ / ifay_ 外露"));
+
+    let (mob_code, mob_html) = http_call(client_addr, "GET", "/mobile", None);
+    assert_eq!(mob_code, 200);
+    assert!(mob_html.contains("🌐 在场渠道一键隐身 / 熔断清退"));
+
+    // 2. Reject Root ID Leakage on Check-In (ROOT_ID_LEAKAGE_FORBIDDEN)
+    let (leak_code, leak_err) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkin",
+        Some(&json!({
+            "platform_id": "org_zhipin-sandbox",
+            "target_url": remote_origin,
+            "role": "Architect leaking ifay_abcdefghijklmnopqrstuvwxyz",
+            "tags": ["rust"]
+        })),
+    );
+    assert_eq!(leak_code, 400);
+    assert!(leak_err["error"]
+        .as_str()
+        .unwrap()
+        .contains("ROOT_ID_LEAKAGE_FORBIDDEN"));
+
+    // 3. Registration-free Check-In over real loopback HTTP to remote `/.well-known/ifay-presence/checkin`
+    let (ci_code, ci_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkin",
+        Some(&json!({
+            "platform_id": "org_zhipin-sandbox",
+            "target_url": remote_origin,
+            "role": "Distributed Rust Kernel Engineer",
+            "tags": ["rust", "ed25519"],
+            "ttl_sec": 3600
+        })),
+    );
+    assert_eq!(ci_code, 200);
+    let chn_zhipin = ci_res["channel_id"].as_str().unwrap().to_owned();
+    assert!(chn_zhipin.starts_with("chn_"));
+    assert_eq!(ci_res["zero_root_id_leak_verified"], true);
+
+    // 4. Strict 1-Platform-1-Facet blocks duplicate concurrent Check-In
+    let (dup_code, dup_err) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkin",
+        Some(&json!({
+            "platform_id": "org_zhipin-sandbox",
+            "target_url": remote_origin,
+            "role": "Duplicate Sockpuppet"
+        })),
+    );
+    assert_eq!(dup_code, 400);
+    assert!(dup_err["error"]
+        .as_str()
+        .unwrap()
+        .contains("CHANNEL_PLATFORM_ALREADY_ACTIVE"));
+
+    // 5. Discover listing on remote `/.well-known/ifay-presence/discover` & Renew lease
+    let (disc_code, disc_body) = http_json(
+        platform_addr,
+        "GET",
+        "/.well-known/ifay-presence/discover?q=kernel&tags=rust,ed25519",
+        None,
+    );
+    assert_eq!(disc_code, 200);
+    assert_eq!(disc_body["ok"], true);
+    assert_eq!(disc_body["listings"].as_array().unwrap().len(), 1);
+    assert_eq!(disc_body["listings"][0]["channelId"], chn_zhipin);
+
+    let (ren_code, ren_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/renew",
+        Some(&json!({ "platform_id": "org_zhipin-sandbox", "ttl_sec": 7200 })),
+    );
+    assert_eq!(ren_code, 200);
+    assert_eq!(ren_res["channel_id"], chn_zhipin);
+
+    // 6. Check-In second platform (`org_rust-community`), connect Alice / Bob / Carol, and Promote Carol
+    let (rust_comm_code, rust_comm_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkin",
+        Some(&json!({
+            "platform_id": "org_rust-community",
+            "role": "Open Source Maintainer",
+            "tags": ["rust", "oss"]
+        })),
+    );
+    assert_eq!(rust_comm_code, 200);
+    assert_ne!(rust_comm_res["channel_id"], chn_zhipin);
+
+    for (peer, plat) in [
+        ("peer_alice", "org_zhipin-sandbox"),
+        ("peer_bob", "org_zhipin-sandbox"),
+        ("peer_bob", "org_rust-community"),
+        ("peer_carol", "org_zhipin-sandbox"),
+    ] {
+        let (peer_link_code, _) = http_json(
+            client_addr,
+            "POST",
+            "/api/v1/presence/connect-peer",
+            Some(&json!({ "peer_id": peer, "platform_id": plat })),
+        );
+        assert_eq!(peer_link_code, 200);
+    }
+
+    let (pr_code, pr_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/promote",
+        Some(&json!({
+            "peer_id": "peer_carol",
+            "from_platform_id": "org_zhipin-sandbox"
+        })),
+    );
+    assert_eq!(pr_code, 200);
+    assert_eq!(pr_res["target_platform_id"], "direct:trusted");
+
+    // 7. Test HIDE first (delists from remote platform while keeping Alice reachable & reusing same chn_ on re-checkin)
+    let (hide_code, hide_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkout",
+        Some(&json!({ "platform_id": "org_zhipin-sandbox", "mode": "HIDE" })),
+    );
+    assert_eq!(hide_code, 200);
+    assert_eq!(hide_res["remote_checkout_ack"], true);
+    assert_eq!(hide_res["local_key_destroyed"], false);
+
+    let (_, disc_after_hide) = http_json(
+        platform_addr,
+        "GET",
+        "/.well-known/ifay-presence/discover",
+        None,
+    );
+    assert!(disc_after_hide["listings"].as_array().unwrap().is_empty());
+
+    // Re-checkin from HIDDEN reuses the single 1-platform-1-facet chn_
+    let (reci_code, reci_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkin",
+        Some(&json!({
+            "platform_id": "org_zhipin-sandbox",
+            "target_url": remote_origin,
+            "role": "Distributed Rust Kernel Engineer",
+            "tags": ["rust"]
+        })),
+    );
+    assert_eq!(reci_code, 200);
+    assert_eq!(reci_res["channel_id"], chn_zhipin);
+
+    // 8. Simulate remote third-party platform 503 outage & execute sovereign unilateral SEVER!
+    let (out_code, _) = http_json(
+        platform_addr,
+        "POST",
+        "/api/v1/presence/sandbox/outage",
+        Some(&json!({ "simulate_503": true })),
+    );
+    assert_eq!(out_code, 200);
+
+    let (wk_503_code, _) = http_json(
+        platform_addr,
+        "GET",
+        "/.well-known/ifay-presence/discover",
+        None,
+    );
+    assert_eq!(wk_503_code, 503);
+
+    let (sev_code, sev_res) = http_json(
+        client_addr,
+        "POST",
+        "/api/v1/presence/checkout",
+        Some(&json!({
+            "platform_id": "org_zhipin-sandbox",
+            "mode": "SEVER",
+            "reason": "job-search-complete"
+        })),
+    );
+    assert_eq!(sev_code, 200);
+    assert_eq!(sev_res["remote_checkout_ack"], false);
+    assert!(sev_res["remote_error"].as_str().unwrap().contains("503"));
+    assert_eq!(sev_res["local_key_destroyed"], true);
+    assert_eq!(
+        sev_res["sever_report"]["disconnected_peers"],
+        json!(["peer_alice"])
+    );
+
+    // Verify peer reachability after SEVER (Alice disconnected, Bob & Carol reachable)
+    let (_, st_after) = http_json(client_addr, "GET", "/api/v1/presence/status", None);
+    let peers = st_after["peers"].as_array().unwrap();
+    let find_peer = |id: &str| peers.iter().find(|p| p["peer_id"] == id).unwrap();
+    assert_eq!(find_peer("peer_alice")["reachable"], false);
+    assert_eq!(find_peer("peer_bob")["reachable"], true);
+    assert_eq!(find_peer("peer_carol")["reachable"], true);
+    assert_eq!(st_after["burned_facets"].as_array().unwrap().len(), 1);
+
+    // Verify SHA-256 audit chain integrity
+    let (_, audit_res) = http_json(client_addr, "GET", "/api/v1/audit", None);
+    assert_eq!(audit_res["verified"], true);
+
+    client_daemon.shutdown();
+    platform_daemon.shutdown();
+    let _ = fs::remove_dir_all(&client_dir);
+    let _ = fs::remove_dir_all(&platform_dir);
+}
+
+#[test]
+fn fayger_v0_3_2_cli_presence_subcommands_end_to_end() {
+    let state_dir = fresh_state_dir("v032-cli-presence");
+    let dir_str = state_dir.to_str().unwrap();
+
+    // 1. Check-In via CLI
+    let ci_json = run_cli_capture(&[
+        "presence",
+        "checkin",
+        "--platform",
+        "org_indie-makers",
+        "--role",
+        "Solo Builder",
+        "--tags",
+        "rust,wasm",
+        "--ttl",
+        "3600",
+        "--state-dir",
+        dir_str,
+        "--json",
+    ]);
+    let ci_val: Value = serde_json::from_str(&ci_json).expect("checkin json");
+    let chn_id = ci_val["channel_id"].as_str().unwrap().to_owned();
+    assert!(chn_id.starts_with("chn_"));
+
+    // 2. Discover & Renew via CLI
+    let disc_txt = run_cli_capture(&[
+        "presence",
+        "discover",
+        "--query",
+        "solo",
+        "--tags",
+        "rust",
+        "--state-dir",
+        dir_str,
+    ]);
+    assert!(disc_txt.contains(&chn_id));
+
+    let ren_txt = run_cli_capture(&[
+        "presence",
+        "renew",
+        "--platform",
+        "org_indie-makers",
+        "--ttl",
+        "7200",
+        "--state-dir",
+        dir_str,
+    ]);
+    assert!(ren_txt.contains("Presence Lease RENEWED"));
+
+    // 3. Connect two peers, promote one, and SEVER the platform via CLI
+    let _ = run_cli_capture(&[
+        "presence",
+        "connect-peer",
+        "--peer",
+        "peer_temp_visitor",
+        "--platform",
+        "org_indie-makers",
+        "--state-dir",
+        dir_str,
+    ]);
+    let _ = run_cli_capture(&[
+        "presence",
+        "connect-peer",
+        "--peer",
+        "peer_trusted_partner",
+        "--platform",
+        "org_indie-makers",
+        "--state-dir",
+        dir_str,
+    ]);
+    let promo_txt = run_cli_capture(&[
+        "presence",
+        "promote",
+        "--peer",
+        "peer_trusted_partner",
+        "--from-platform",
+        "org_indie-makers",
+        "--state-dir",
+        dir_str,
+    ]);
+    assert!(promo_txt.contains("direct:trusted"));
+
+    let sever_json = run_cli_capture(&[
+        "presence",
+        "checkout",
+        "--platform",
+        "org_indie-makers",
+        "--mode",
+        "sever",
+        "--reason",
+        "cli-test-sever",
+        "--state-dir",
+        dir_str,
+        "--json",
+    ]);
+    let sever_val: Value = serde_json::from_str(&sever_json).expect("sever json");
+    assert_eq!(sever_val["local_key_destroyed"], true);
+    assert_eq!(
+        sever_val["sever_report"]["disconnected_peers"],
+        json!(["peer_temp_visitor"])
+    );
+    assert_eq!(
+        sever_val["sever_report"]["still_reachable_peers"],
+        json!(["peer_trusted_partner"])
+    );
+
+    let status_txt = run_cli_capture(&["presence", "status", "--state-dir", dir_str]);
+    assert!(status_txt.contains("peer_temp_visitor [DISCONNECTED]"));
+    assert!(status_txt.contains("peer_trusted_partner [REACHABLE]"));
+
     let _ = fs::remove_dir_all(&state_dir);
 }

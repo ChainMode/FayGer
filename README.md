@@ -5,13 +5,13 @@
 [![Docs: CC BY 4.0](https://img.shields.io/badge/Docs-CC%20BY%204.0-lightgrey.svg)](./LICENSE-DOCS)
 [![Website: ifay.ai](https://img.shields.io/badge/Website-ifay.ai-blue)](https://ifay.ai)
 
-**FayGer** (`v0.3.1`) is the cross-platform three-in-one virtual runtime engine (`faygerd` daemon + `fayger` CLI + embedded **FayGer Dashboard** & `/mobile` **Pocket Guardian** Web Console) for **Fay** autonomous avatars (`iFay` personal digital souls anchored to a **Human Prime** and `coFay` public-role collaborative seats) across macOS, Linux, Windows, mobile companions, server, and physical embodied **Host** devices. It enforces a two-layer capability authorization chain (`BuF ∩ HostPool ∩ PerFayPolicy`), explicit **Faying** lifecycle supervision with a red `G0` emergency brake (**Rogue Fay** isolation), a built-in **FayID** & **Auth Exchange** vault, per-`iFay` **Ego** + External LLM brain orchestration, native OS permission probing & hardware/software **CAP** gatekeeping, **ICP** (`.ctx`) adaptive UI cards, **Telepathy (TP)** shared cognitive spaces, and native **GMChain** + **MeriToken** (`μ`) standing & priority consumption.
+**FayGer** (`v0.3.2`) is the cross-platform three-in-one virtual runtime engine (`faygerd` daemon + `fayger` CLI + embedded **FayGer Dashboard** & `/mobile` **Pocket Guardian** Web Console) for **Fay** autonomous avatars (`iFay` personal digital souls anchored to a **Human Prime** and `coFay` public-role collaborative seats) across macOS, Linux, Windows, mobile companions, server, and physical embodied **Host** devices. It enforces a two-layer capability authorization chain (`BuF ∩ HostPool ∩ PerFayPolicy`), explicit **Faying** lifecycle supervision with a red `G0` emergency brake (**Rogue Fay** isolation), a built-in **FayID** & **Auth Exchange** vault, registration-free **Presence** (`/.well-known/ifay-presence/*`) with channel-scoped temporary **`chn_` Facets** & sovereign unilateral **`SEVER`** disconnect, per-`iFay` **Ego** + External LLM brain orchestration, native OS permission probing & hardware/software **CAP** gatekeeping, **ICP** (`.ctx`) adaptive UI cards, **Telepathy (TP)** shared cognitive spaces, and native **GMChain** + **MeriToken** (`μ`) standing & priority consumption.
 
-## Desktop Download & One-Line Install (`v0.3.1`)
+## Desktop Download & One-Line Install (`v0.3.2`)
 
 **macOS Graphical App (`FayGer.app`):**
 - Download **`FayGer-macos-arm64.dmg`** from [GitHub Releases](https://github.com/ChainMode/FayGer/releases), drag `FayGer.app` to `/Applications`, and launch (bundler script: [`scripts/package-macos-dmg.sh`](./scripts/package-macos-dmg.sh)).
-  - *macOS Signing Note (`v0.3.1`)*: `FayGer-macos-arm64.dmg` uses **ad-hoc code signing** until maintainer Apple `Developer ID` notarization secrets are configured in GitHub Actions. On first Finder launch, right-click `FayGer.app` → **Open** (or allow via **System Settings → Privacy & Security → Open Anyway**); alternatively, the `curl | sh` CLI installer below runs directly without Gatekeeper quarantine prompts.
+  - *macOS Signing Note (`v0.3.2`)*: `FayGer-macos-arm64.dmg` uses **ad-hoc code signing** until maintainer Apple `Developer ID` notarization secrets are configured in GitHub Actions. On first Finder launch, right-click `FayGer.app` → **Open** (or allow via **System Settings → Privacy & Security → Open Anyway**); alternatively, the `curl | sh` CLI installer below runs directly without Gatekeeper quarantine prompts.
 
 **macOS (Apple Silicon & Intel) / Linux (x86_64 & ARM64) One-Line CLI:**
 
@@ -30,7 +30,7 @@ fayger doctor
 fayger up --open
 ```
 
-Installer & uninstaller scripts: [`scripts/install.sh`](./scripts/install.sh) · [`scripts/install.ps1`](./scripts/install.ps1) · [`scripts/uninstall.sh`](./scripts/uninstall.sh) · [`scripts/uninstall.ps1`](./scripts/uninstall.ps1) (downloads prebuilt `v0.3.1` release binary + verifies `.sha256` checksum; `fayger doctor` prints a copy-pasteable Zero-PII verification receipt).
+Installer & uninstaller scripts: [`scripts/install.sh`](./scripts/install.sh) · [`scripts/install.ps1`](./scripts/install.ps1) · [`scripts/uninstall.sh`](./scripts/uninstall.sh) · [`scripts/uninstall.ps1`](./scripts/uninstall.ps1) (downloads prebuilt `v0.3.2` release binary + verifies `.sha256` checksum; `fayger doctor` prints a copy-pasteable Zero-PII verification receipt).
 
 ## Mobile Companion (`Pocket Guardian` — Android `.apk`, `/mobile` PWA & iOS TestFlight Kit)
 
@@ -72,7 +72,7 @@ fayger soul create --kind ifay --name alice --out alice.buf
 
 - **Cold-Start Self-Check & Zero-PII Receipt**: Run `fayger doctor` (or click **Doctor & Copy Zero-PII Receipt** in Dashboard Tab 1) to verify all 5 local core gates without exposing `$HOME`, username, hostname, or API keys.
 - **Port `7979` Already in Use**: Bind an alternate port via `fayger up --bind 127.0.0.1:7990 --open` (alias `--addr`).
-- **macOS Gatekeeper Prompt on `.dmg`**: `FayGer-macos-arm64.dmg` is ad-hoc signed in `v0.3.1`; right-click `FayGer.app` → **Open** on first launch, or install via `scripts/install.sh` which runs without Finder quarantine attributes.
+- **macOS Gatekeeper Prompt on `.dmg`**: `FayGer-macos-arm64.dmg` is ad-hoc signed in `v0.3.2`; right-click `FayGer.app` → **Open** on first launch, or install via `scripts/install.sh` which runs without Finder quarantine attributes.
 - **Clean Uninstall (Preserves `FayID` Vault & `MeriToken` State by Default)**:
   ```bash
   # Remove ~/.fayger/bin/fayger while keeping ~/.fayger/state safe:

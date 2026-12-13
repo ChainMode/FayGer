@@ -1,10 +1,10 @@
 # Fayger 快速开始
 
-**Fayger**（`v0.3.1`）是面向 Fay（`iFay` 与 `coFay`）的跨平台三位一体虚拟运行环境（`faygerd` 守护进程 + `fayger` CLI + 内嵌 **FayGer Dashboard** 与 `/mobile` 随身监护控制台）。它负责接收可分发的 **BuF（Built-up Fay）** 制品与 **FayManifest** 声明式装配清单，在 macOS、Linux、Windows 桌面、移动伴侣端、服务器与具身硬件宿主终端之间提供统一的加载校验、**Ego** 与外部大模型双系统协同、原生操作系统权限探测与硬件/软件 **CAP** 受控执行、以及连接 **公誉链（GMChain）** 的 **美誉值（MeriToken，`μ`）** 展示、入账与优先权消减闭环。
+**Fayger**（`v0.3.2`）是面向 Fay（`iFay` 与 `coFay`）的跨平台三位一体虚拟运行环境（`faygerd` 守护进程 + `fayger` CLI + 内嵌 **FayGer Dashboard** 与 `/mobile` 随身监护控制台）。它负责接收可分发的 **BuF（Built-up Fay）** 制品与 **FayManifest** 声明式装配清单，在 macOS、Linux、Windows 桌面、移动伴侣端、服务器与具身硬件宿主终端之间提供统一的加载校验、基于 `chn_` 临时渠道面相的免注册开放上线（`/.well-known/ifay-presence/*`）与单边断联熔断（`SEVER`）、**Ego** 与外部大模型双系统协同、原生操作系统权限探测与硬件/软件 **CAP** 受控执行、以及连接 **公誉链（GMChain）** 的 **美誉值（MeriToken，`μ`）** 展示、入账与优先权消减闭环。
 
 > 术语边界：本文档中**宿主（Host）**仅指被附身的终端设备或应用进程；自然人一律称为**人类原型（Human Prime）**。
 
-## 桌面端安装与启动控制台（`v0.3.1` — macOS `.dmg` / Linux / Windows）
+## 桌面端安装与启动控制台（`v0.3.2` — macOS `.dmg` / Linux / Windows）
 
 **macOS 图形化安装包（Apple Silicon）：**
 - 从 GitHub Releases 下载 **`FayGer-macos-arm64.dmg`**，将 `FayGer.app` 拖入 `/Applications` 即可双击启动（打包脚本见 [`scripts/package-macos-dmg.sh`](../../scripts/package-macos-dmg.sh)）。

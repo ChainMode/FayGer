@@ -30,7 +30,7 @@ if [ ! -d "${SCRIPT_DIR}/ios/App" ]; then
 {
   "name": "fayger-ios-testflight",
   "private": true,
-  "version": "0.3.1",
+  "version": "0.3.2",
   "dependencies": {
     "@capacitor/core": "^6.1.0",
     "@capacitor/cli": "^6.1.0",

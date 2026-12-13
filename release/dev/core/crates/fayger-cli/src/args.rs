@@ -107,6 +107,11 @@ pub enum Command {
         /// 子动作。
         subcommand: WalletSubcommand,
     },
+    /// 去中心化免注册在场协议（`/.well-known/ifay-presence/*`）、`chn_` 渠道面相与多渠道联系人账本。
+    Presence {
+        /// 子动作。
+        subcommand: PresenceSubcommand,
+    },
     /// 一键构建并密封可运行的 `.buf` `iFay` 数字灵魂或 `coFay` 公共席位包。
     SoulCreate {
         /// `ifay` 或 `cofay`。
@@ -226,6 +231,106 @@ pub enum WalletSubcommand {
     },
 }
 
+/// `fayger presence` 子命令。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PresenceSubcommand {
+    /// 查看当前活跃渠道面相、销毁墓碑、多渠道联系人可达性与沙箱目录挂牌状态。
+    Status {
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+    /// 免注册一键上线目标平台（`POST /.well-known/ifay-presence/checkin`）。
+    Checkin {
+        /// 目标平台标识（如 `org_zhipin-sandbox`）。
+        platform: String,
+        /// 可选指定本地 `iFay` / `coFay` 标识。
+        fay_id: Option<String>,
+        /// 可选远端开放目录源地址（留空默认本机沙箱目录）。
+        url: Option<String>,
+        /// 公开渠道名片头衔/角色。
+        role: Option<String>,
+        /// 公开渠道名片技能/兴趣标签列表。
+        tags: Vec<String>,
+        /// 租约有效期（秒）。
+        ttl_secs: u64,
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+    /// 续期已在线平台的渠道租约（`POST /.well-known/ifay-presence/renew`）。
+    Renew {
+        /// 目标平台标识。
+        platform: String,
+        /// 可选指定本地 `Fay` 标识。
+        fay_id: Option<String>,
+        /// 续期秒数。
+        ttl_secs: u64,
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+    /// 分档下线：`hide`（仅撤下展示、保留联系人）或 `sever`（销毁 `chn_` 子密钥并单边断联）。
+    Checkout {
+        /// 目标平台标识。
+        platform: String,
+        /// 下线模式（`hide` 或 `sever`）。
+        mode: String,
+        /// 可选指定本地 `Fay` 标识。
+        fay_id: Option<String>,
+        /// 可选下线/清退原因。
+        reason: Option<String>,
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+    /// 在指定活跃平台渠道上登记建联外部联系人。
+    ConnectPeer {
+        /// 外部联系人标识。
+        peer: String,
+        /// 建联渠道所属平台标识。
+        platform: String,
+        /// 可选指定本地 `Fay` 标识。
+        fay_id: Option<String>,
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+    /// 将外部联系人从临时平台渠道升级至 `direct:trusted` 独立熟人直连通道。
+    Promote {
+        /// 外部联系人标识。
+        peer: String,
+        /// 源临时平台标识。
+        from_platform: String,
+        /// 可选指定本地 `Fay` 标识。
+        fay_id: Option<String>,
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+    /// 检索开放目录中的在线 `chn_` 名片（`GET /.well-known/ifay-presence/discover`）。
+    Discover {
+        /// 可选远端开放目录源地址（留空默认检索本机沙箱目录）。
+        url: Option<String>,
+        /// 关键词过滤。
+        query: String,
+        /// 标签过滤列表。
+        tags: Vec<String>,
+        /// 可选平台过滤。
+        platform: Option<String>,
+        /// 可选状态目录。
+        state_dir: Option<String>,
+        /// 是否输出 JSON。
+        json: bool,
+    },
+}
+
 /// `pack` 的单条 section 规格：`<id>:<kind>=<path>`。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackSpec {
@@ -280,6 +385,7 @@ pub fn parse_args(args: &[String]) -> Result<Command, CliError> {
         "profile" => parse_profile(&args[1..]),
         "doctor" => parse_doctor(&args[1..]),
         "wallet" => parse_wallet(&args[1..]),
+        "presence" => parse_presence(&args[1..]),
         "soul" => parse_soul(&args[1..]),
         "up" | "serve" => parse_up(&args[1..]),
         "chat" => parse_chat(&args[1..]),
@@ -967,6 +1073,407 @@ fn parse_soul(rest: &[String]) -> Result<Command, CliError> {
     })
 }
 
+/// 解析 `fayger presence <status|checkin|renew|checkout|connect-peer|promote|discover> ...`。
+#[allow(clippy::too_many_lines)]
+fn parse_presence(rest: &[String]) -> Result<Command, CliError> {
+    let Some(sub) = rest.first().map(String::as_str) else {
+        return Err(CliError::Usage(
+            "presence requires a subcommand: status | checkin | renew | checkout | connect-peer | promote | discover"
+                .to_owned(),
+        ));
+    };
+    let tail = &rest[1..];
+    match sub {
+        "status" => {
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence status argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::Status { state_dir, json },
+            })
+        }
+        "checkin" => {
+            let mut platform = None;
+            let mut fay_id = None;
+            let mut url = None;
+            let mut role = None;
+            let mut tags = Vec::new();
+            let mut ttl_secs = 86_400u64;
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--platform" => {
+                        platform = Some(next_value(tail, i, "--platform <platform_id>")?);
+                        i += 2;
+                    }
+                    "--fay-id" => {
+                        fay_id = Some(next_value(tail, i, "--fay-id <ifay_...>")?);
+                        i += 2;
+                    }
+                    "--url" => {
+                        url = Some(next_value(tail, i, "--url <origin>")?);
+                        i += 2;
+                    }
+                    "--role" => {
+                        role = Some(next_value(tail, i, "--role <str>")?);
+                        i += 2;
+                    }
+                    "--tags" => {
+                        let raw = next_value(tail, i, "--tags <csv>")?;
+                        tags = raw
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .collect();
+                        i += 2;
+                    }
+                    "--ttl" | "--ttl-secs" => {
+                        let raw = next_value(tail, i, "--ttl <sec>")?;
+                        ttl_secs = raw.parse::<u64>().map_err(|_| {
+                            CliError::Usage(format!("invalid --ttl integer: {raw}"))
+                        })?;
+                        i += 2;
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence checkin argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::Checkin {
+                    platform: platform.ok_or_else(|| {
+                        CliError::Usage(
+                            "presence checkin requires --platform <platform_id>".to_owned(),
+                        )
+                    })?,
+                    fay_id,
+                    url,
+                    role,
+                    tags,
+                    ttl_secs,
+                    state_dir,
+                    json,
+                },
+            })
+        }
+        "renew" => {
+            let mut platform = None;
+            let mut fay_id = None;
+            let mut ttl_secs = 86_400u64;
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--platform" => {
+                        platform = Some(next_value(tail, i, "--platform <platform_id>")?);
+                        i += 2;
+                    }
+                    "--fay-id" => {
+                        fay_id = Some(next_value(tail, i, "--fay-id <ifay_...>")?);
+                        i += 2;
+                    }
+                    "--ttl" | "--ttl-secs" => {
+                        let raw = next_value(tail, i, "--ttl <sec>")?;
+                        ttl_secs = raw.parse::<u64>().map_err(|_| {
+                            CliError::Usage(format!("invalid --ttl integer: {raw}"))
+                        })?;
+                        i += 2;
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence renew argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::Renew {
+                    platform: platform.ok_or_else(|| {
+                        CliError::Usage(
+                            "presence renew requires --platform <platform_id>".to_owned(),
+                        )
+                    })?,
+                    fay_id,
+                    ttl_secs,
+                    state_dir,
+                    json,
+                },
+            })
+        }
+        "checkout" => {
+            let mut platform = None;
+            let mut mode = None;
+            let mut fay_id = None;
+            let mut reason = None;
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--platform" => {
+                        platform = Some(next_value(tail, i, "--platform <platform_id>")?);
+                        i += 2;
+                    }
+                    "--mode" => {
+                        let raw_mode = next_value(tail, i, "--mode <hide|sever>")?;
+                        let lower = raw_mode.trim().to_ascii_lowercase();
+                        if lower != "hide" && lower != "sever" {
+                            return Err(CliError::Usage(format!(
+                                "invalid --mode '{raw_mode}' (expected 'hide' or 'sever')"
+                            )));
+                        }
+                        mode = Some(lower);
+                        i += 2;
+                    }
+                    "--fay-id" => {
+                        fay_id = Some(next_value(tail, i, "--fay-id <ifay_...>")?);
+                        i += 2;
+                    }
+                    "--reason" => {
+                        reason = Some(next_value(tail, i, "--reason <str>")?);
+                        i += 2;
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence checkout argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::Checkout {
+                    platform: platform.ok_or_else(|| {
+                        CliError::Usage(
+                            "presence checkout requires --platform <platform_id>".to_owned(),
+                        )
+                    })?,
+                    mode: mode.ok_or_else(|| {
+                        CliError::Usage("presence checkout requires --mode <hide|sever>".to_owned())
+                    })?,
+                    fay_id,
+                    reason,
+                    state_dir,
+                    json,
+                },
+            })
+        }
+        "connect-peer" => {
+            let mut peer = None;
+            let mut platform = None;
+            let mut fay_id = None;
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--peer" => {
+                        peer = Some(next_value(tail, i, "--peer <peer_id>")?);
+                        i += 2;
+                    }
+                    "--platform" => {
+                        platform = Some(next_value(tail, i, "--platform <platform_id>")?);
+                        i += 2;
+                    }
+                    "--fay-id" => {
+                        fay_id = Some(next_value(tail, i, "--fay-id <ifay_...>")?);
+                        i += 2;
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence connect-peer argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::ConnectPeer {
+                    peer: peer.ok_or_else(|| {
+                        CliError::Usage(
+                            "presence connect-peer requires --peer <peer_id>".to_owned(),
+                        )
+                    })?,
+                    platform: platform.ok_or_else(|| {
+                        CliError::Usage(
+                            "presence connect-peer requires --platform <platform_id>".to_owned(),
+                        )
+                    })?,
+                    fay_id,
+                    state_dir,
+                    json,
+                },
+            })
+        }
+        "promote" => {
+            let mut peer = None;
+            let mut from_platform = None;
+            let mut fay_id = None;
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--peer" => {
+                        peer = Some(next_value(tail, i, "--peer <peer_id>")?);
+                        i += 2;
+                    }
+                    "--from-platform" => {
+                        from_platform = Some(next_value(tail, i, "--from-platform <platform_id>")?);
+                        i += 2;
+                    }
+                    "--fay-id" => {
+                        fay_id = Some(next_value(tail, i, "--fay-id <ifay_...>")?);
+                        i += 2;
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence promote argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::Promote {
+                    peer: peer.ok_or_else(|| {
+                        CliError::Usage("presence promote requires --peer <peer_id>".to_owned())
+                    })?,
+                    from_platform: from_platform.ok_or_else(|| {
+                        CliError::Usage(
+                            "presence promote requires --from-platform <platform_id>".to_owned(),
+                        )
+                    })?,
+                    fay_id,
+                    state_dir,
+                    json,
+                },
+            })
+        }
+        "discover" => {
+            let mut url = None;
+            let mut query = String::new();
+            let mut tags = Vec::new();
+            let mut platform = None;
+            let mut state_dir = None;
+            let mut json = false;
+            let mut i = 0;
+            while i < tail.len() {
+                match tail[i].as_str() {
+                    "--url" => {
+                        url = Some(next_value(tail, i, "--url <origin>")?);
+                        i += 2;
+                    }
+                    "--query" | "-q" => {
+                        query = next_value(tail, i, "--query <q>")?;
+                        i += 2;
+                    }
+                    "--tags" => {
+                        let raw = next_value(tail, i, "--tags <csv>")?;
+                        tags = raw
+                            .split(',')
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .collect();
+                        i += 2;
+                    }
+                    "--platform" => {
+                        platform = Some(next_value(tail, i, "--platform <platform_id>")?);
+                        i += 2;
+                    }
+                    "--state-dir" => {
+                        state_dir = Some(next_value(tail, i, "--state-dir <dir>")?);
+                        i += 2;
+                    }
+                    "--json" => {
+                        json = true;
+                        i += 1;
+                    }
+                    other => {
+                        return Err(CliError::Usage(format!(
+                            "unexpected presence discover argument: {other}"
+                        )));
+                    }
+                }
+            }
+            Ok(Command::Presence {
+                subcommand: PresenceSubcommand::Discover {
+                    url,
+                    query,
+                    tags,
+                    platform,
+                    state_dir,
+                    json,
+                },
+            })
+        }
+        other => Err(CliError::Usage(format!(
+            "unknown presence subcommand: {other}"
+        ))),
+    }
+}
+
 /// 解析 `up [--addr 127.0.0.1:7979] [--state-dir <dir>] [--gmchain-endpoint <http://127.0.0.1:8546>] [--open]`。
 fn parse_up(rest: &[String]) -> Result<Command, CliError> {
     let mut addr = "127.0.0.1:7979".to_owned();
@@ -1056,6 +1563,7 @@ pub fn usage_text(topic: Option<&str>) -> String {
         Some("doctor") => "fayger doctor [--json] [--state-dir <dir>]\n    运行 6 项本地冷启动自检并生成零个人身份信息（Zero-PII）匿名复现回执。".to_owned(),
         Some("profile") => "fayger profile [--json] [--state-dir <dir>]\n    输出标准化设备运行时环境描述文件（fayger-device-profile/1.0）。".to_owned(),
         Some("wallet") => "fayger wallet <init|show|derive-ifay|derive-cofay|dynamic-code|exchange-grant> [--state-dir <dir>] [--json]\n    管理内置 FayID 助记词保险箱、不可关联动态码与 Auth Exchange 授权票据。".to_owned(),
+        Some("presence") => "fayger presence <status|checkin|renew|checkout|connect-peer|promote|discover> [--state-dir <dir>] [--json]\n    去中心化免注册开放上线（/.well-known/ifay-presence/*）、chn_ 渠道面相、关系升级（Promote）与单边清退断联（SEVER）。".to_owned(),
         Some("soul") => "fayger soul create --kind ifay|cofay --name <name> --out <path.buf> [--state-dir <dir>] [--json]\n    一键创建并密封可运行的 iFay 数字灵魂运行包或 coFay 公共席位包（.buf）。".to_owned(),
         Some("chat") => "fayger chat --fay <fay_id> --message <text> [--state-dir <dir>] [--json]\n    在终端与已加载分身对话，展示 ICP (.ctx) 命令行结构化文本降级渲染。".to_owned(),
         Some("run") => "fayger run <file.buf>\n    加载并运行一个 BuF，打印运行报告。".to_owned(),
@@ -1093,6 +1601,7 @@ fayger - Fay 多平台虚拟运行环境（三位一体运行基座：faygerd + 
     doctor [--json]      运行 6 项本地冷启动自检并输出零 PII 匿名复现回执
     profile [--json]     输出标准化设备运行时环境描述文件 (fayger-device-profile/1.0)
     wallet <子命令>      管理内置 FayID 身份保险箱、动态码与 Auth Exchange 凭据兑换
+    presence <子命令>    去中心化免注册上线 (chn_)、多渠道联系人升级 (Promote) 与单边清退断联 (SEVER)
     soul create ...      一键创建可运行的 iFay 数字灵魂包或 coFay 公共席位包 (.buf)
     chat ...             在终端与已加载 Fay 进行 ICP (.ctx) 对话并渲染降级文本
     run <file.buf>       加载并运行一个 BuF

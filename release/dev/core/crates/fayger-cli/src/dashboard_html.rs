@@ -1,12 +1,14 @@
 //! 内嵌离线可用的 `FayGer Dashboard` 单页可视化控制台（零外部 CDN 依赖）。
 //!
-//! 提供六大核心工作台标签页：
+//! 提供八大核心工作台标签页：
 //! 1. 设备环境与资源池（`Overview & Device Profile`）
 //! 2. 身份与凭据保险箱（`FayID Wallet & Auth Exchange`）
 //! 3. 分身实例与上岗监护（`Running Fays & Faying Monitor` + 红色 `G0` 一键急刹 + `MeriToken` 胶囊）
 //! 4. `ICP` 富交互对话与 `CAP` 审批（`ICP Interactive Console`）
 //! 5. 双 `Fay` 心灵感应协作间（`Telepathy (TP) Shared Workspace`）
 //! 6. 美誉值与优先权（`MeriToken & Priority` — `GMChain` 展示、贡献入账与优先权消减闭环）
+//! 7. 硬件终端附身舱（`Hardware Embodiment Hub` — `FHBP/1.0`）
+//! 8. 开放上线与断联（`Presence & Channel Facets` — `/.well-known/ifay-presence/*`、`chn_` 面相与单边 `SEVER` 断联）
 
 /// 返回完整的 `FayGer Dashboard` 单页应用 HTML 文本。
 #[must_use]
@@ -305,7 +307,7 @@ const DASHBOARD_HTML: &str = r#"<!DOCTYPE html>
     </div>
   </div>
   <div class="status-pills">
-    <span class="pill" id="hdr-version">fayger v0.3.1</span>
+    <span class="pill" id="hdr-version">fayger v0.3.2</span>
     <span class="pill ok" id="hdr-audit">Audit Chain: verifying...</span>
     <span class="pill" id="hdr-ego">Ego Slot: ...</span>
     <span class="pill merit-pill" id="hdr-merit">GMChain: ...</span>
@@ -322,6 +324,7 @@ const DASHBOARD_HTML: &str = r#"<!DOCTYPE html>
   <button data-tab="tab-tp" onclick="switchTab('tab-tp', this)">5. 双 Fay 心灵感应协作间 (Telepathy TP)</button>
   <button id="nav-tab-merit" data-tab="tab-merit" onclick="switchTab('tab-merit', this)">6. 美誉值与优先权 (MeriToken)</button>
   <button id="nav-tab-hardware" data-tab="tab-hardware" onclick="switchTab('tab-hardware', this)">7. 硬件终端附身舱 (Hardware)</button>
+  <button id="nav-tab-presence" data-tab="tab-presence" onclick="switchTab('tab-presence', this)">8. 🌐 开放上线与断联 (Presence &amp; Channel Facets)</button>
 </nav>
 
 <main>
@@ -540,7 +543,7 @@ const DASHBOARD_HTML: &str = r#"<!DOCTYPE html>
           </div>
           <div class="row" style="gap:6px;margin-top:6px">
             <span class="muted">沙箱与美誉快捷指令:</span>
-            <button class="btn secondary" onclick="fillPrompt('/write notes/todo.md Ship FayGer v0.3.1')">Routine Write</button>
+            <button class="btn secondary" onclick="fillPrompt('/write notes/todo.md Ship FayGer v0.3.2')">Routine Write</button>
             <button class="btn secondary" onclick="fillPrompt('/read notes/todo.md')">Routine Read</button>
             <button class="btn secondary" onclick="fillPrompt('/camera desk_view')">High-Risk Camera (CAP Hold)</button>
             <button class="btn secondary" onclick="fillPrompt('查询我的美誉值与投票优先权额度 μ')">Query MeriToken (μ)</button>
@@ -733,6 +736,92 @@ const DASHBOARD_HTML: &str = r#"<!DOCTYPE html>
 
     <div class="grid-2" id="hw-devices-grid"></div>
   </section>
+
+  <!-- TAB 8: Decentralized Registration-Free Presence & Channel Facets -->
+  <section id="tab-presence" class="tab-pane">
+    <div class="grid-2">
+      <!-- Card 1: Registration-Free Check-In -->
+      <div class="card">
+        <h2>1. 免注册一键上线 (Registration-Free Check-In via <code>chn_</code>)</h2>
+        <p class="muted">
+          无需注册账号密码：基于 <code>HKDF-SHA256</code> 为目标平台单向派生不可跨站关联的自证临时面相 <code>chn_&lt;base32&gt;</code>（严格 <b>1-Platform-1-Facet</b>），通过标准 <code>/.well-known/ifay-presence/checkin</code> 开放端点即刻挂牌。
+        </p>
+        <div class="row">
+          <label class="muted" style="width:115px">本地所属 iFay:</label>
+          <select id="pres-fay-select" style="flex:1"></select>
+        </div>
+        <div class="row">
+          <label class="muted" style="width:115px">目标平台标识:</label>
+          <select id="pres-platform-preset" onchange="applyPresencePlatformPreset()" style="width:190px">
+            <option value="org_zhipin-sandbox">org_zhipin-sandbox (求职大厅)</option>
+            <option value="org_rust-community">org_rust-community (开源社区)</option>
+            <option value="org_indie-makers">org_indie-makers (独立创客集市)</option>
+            <option value="__custom__">自定义平台 ID...</option>
+          </select>
+          <input type="text" id="pres-platform-id" value="org_zhipin-sandbox" placeholder="如 org_zhipin-sandbox" style="flex:1" />
+        </div>
+        <div class="row">
+          <label class="muted" style="width:115px">开放目录地址:</label>
+          <input type="text" id="pres-target-url" placeholder="留空默认使用本机内置开放沙箱 /.well-known/ifay-presence/*" style="flex:1" />
+        </div>
+        <div class="row">
+          <label class="muted" style="width:115px">公开角色/头衔:</label>
+          <input type="text" id="pres-role" value="Senior Rust Distributed Systems Architect" style="flex:1" />
+        </div>
+        <div class="row">
+          <label class="muted" style="width:115px">技能/领域标签:</label>
+          <input type="text" id="pres-tags" value="rust,ed25519,distributed-systems" placeholder="逗号分隔标签" style="flex:1" />
+          <label class="muted">TTL(s):</label>
+          <input type="number" id="pres-ttl" value="86400" min="60" style="width:95px" />
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn ok" onclick="submitPresenceCheckIn()">🚀 免注册上线暴露 (Check-In via chn_)</button>
+          <span class="pill ok">零原始 hid_ / ifay_ 外露保护已开启</span>
+        </div>
+        <div id="pres-checkin-feedback" style="margin-top:10px"></div>
+      </div>
+
+      <!-- Card 2: Active Platforms & Two-Tier Check-Out -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-top:0">
+          <h2 style="margin:0">2. 活跃上线平台与分档下线 (HIDE / SEVER)</h2>
+          <label class="pill warn" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px">
+            <input type="checkbox" id="pres-simulate-503" onchange="togglePresenceOutage(this.checked)" />
+            ⚡ 模拟第三方平台 503 宕机拒响应
+          </label>
+        </div>
+        <p class="muted" style="margin:8px 0 10px">
+          <b>HIDE（仅隐身）</b>：从大厅撤下展示，保留 <code>chn_</code> 子密钥与既有联系人。<br/>
+          <b>SEVER（清退断联）</b>：即使第三方平台 503 宕机拒不下线，本机仍<b>无条件清零销毁 <code>chn_</code> 子密钥</b>并切断未升级联系人！
+        </p>
+        <div id="pres-active-facets-box"></div>
+        <div id="pres-burned-tombstones-box" style="margin-top:10px"></div>
+      </div>
+    </div>
+
+    <!-- Card 3: Channel Peer Ledger & Multi-Channel OR + Promote -->
+    <div class="card">
+      <div class="row" style="justify-content:space-between;margin-top:0">
+        <div>
+          <h2 style="margin:0">3. 渠道溯源联系人账本与关系升级 (Channel Peer Ledger &amp; Multi-Channel <code>OR</code>)</h2>
+          <p class="muted" style="margin:4px 0 0">
+            实时计算多渠道 <code>OR</code> 可达性（任一未销毁渠道活跃即保持 <code>可达 REACHABLE</code>）。将高价值联系人一键 <b>Promote</b> 升级至独立 <code>[direct:trusted]</code> 熟人直连通道后，随时 <code>SEVER</code> 嘈杂求职平台亦不会误断联！
+          </p>
+        </div>
+        <button class="btn" onclick="seedPresenceDemoPeers()">🧪 一键注入求职+社区多渠道建联演示样本（Alice / Bob / Carol）</button>
+      </div>
+
+      <div class="row" style="margin-top:10px;padding:10px;background:#0f172a;border:1px solid var(--border);border-radius:8px">
+        <span class="muted">手动模拟入站建联:</span>
+        <input type="text" id="pres-connect-peer-id" placeholder="联系人标识 (如 peer_dave_founder)" style="width:230px" />
+        <select id="pres-connect-platform" style="width:220px"></select>
+        <button class="btn secondary" onclick="connectPresencePeerManual()">➕ 在该渠道建立联系人连接</button>
+      </div>
+
+      <div id="pres-peers-feedback" style="margin-top:8px"></div>
+      <div id="pres-peers-box" style="margin-top:10px"></div>
+    </div>
+  </section>
 </main>
 
 <div id="toast"></div>
@@ -790,6 +879,7 @@ async function refreshAll() {
     renderTpTab();
     renderMeritTab();
     renderHardwareTab();
+    renderPresenceTab();
   } catch (e) {
     toast('Error: ' + e.message);
   }
@@ -1840,6 +1930,304 @@ function esc(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function applyPresencePlatformPreset() {
+  const val = document.getElementById('pres-platform-preset').value;
+  if (val && val !== '__custom__') {
+    document.getElementById('pres-platform-id').value = val;
+  }
+}
+
+function renderPresenceTab() {
+  const pres = STATE.presence || {};
+  const fays = STATE.fays || [];
+  const walletIfays = (STATE.wallet && STATE.wallet.derived_ifays) || [];
+
+  // Populate owner Fay selector
+  const faySel = document.getElementById('pres-fay-select');
+  const prevFay = faySel.value;
+  const options = [];
+  const seen = new Set();
+  fays.forEach(f => {
+    seen.add(f.fay_id);
+    options.push(`<option value="${esc(f.fay_id)}">${esc(f.display_name)} (${esc(f.fay_id)})</option>`);
+  });
+  walletIfays.forEach(w => {
+    if (!seen.has(w.ifay_id)) {
+      seen.add(w.ifay_id);
+      options.push(`<option value="${esc(w.ifay_id)}">${esc(w.name)} (${esc(w.ifay_id)})</option>`);
+    }
+  });
+  if (!options.length) {
+    options.push('<option value="">(自动使用或初始化本地默认隐身 iFay)</option>');
+  }
+  faySel.innerHTML = options.join('');
+  if (prevFay && seen.has(prevFay)) faySel.value = prevFay;
+
+  // Sync 503 outage toggle
+  document.getElementById('pres-simulate-503').checked = !!pres.sandbox_simulate_503;
+
+  // Active facets list
+  const facets = pres.active_facets || [];
+  const publicFacets = facets.filter(f => f.platform_id !== 'direct:trusted');
+  const directFacets = facets.filter(f => f.platform_id === 'direct:trusted');
+
+  const connPlatSel = document.getElementById('pres-connect-platform');
+  const prevPlat = connPlatSel.value;
+  if (!publicFacets.length) {
+    connPlatSel.innerHTML = '<option value="">(请先在左侧上线任意平台)</option>';
+  } else {
+    connPlatSel.innerHTML = publicFacets.map(f =>
+      `<option value="${esc(f.platform_id)}">${esc(f.platform_id)} (${esc(f.status)})</option>`
+    ).join('');
+    if (prevPlat && publicFacets.some(f => f.platform_id === prevPlat)) connPlatSel.value = prevPlat;
+  }
+
+  const activeBox = document.getElementById('pres-active-facets-box');
+  if (!publicFacets.length) {
+    activeBox.innerHTML = '<p class="muted">当前无活跃上线平台。请在左侧点击「🚀 免注册上线暴露」或下方「🧪 一键注入演示样本」。</p>';
+  } else {
+    activeBox.innerHTML = publicFacets.map(f => {
+      const isOnline = f.status === 'ONLINE';
+      const stClass = isOnline ? 'ok' : 'warn';
+      const tagsTxt = ((f.profile_card && f.profile_card.tags) || []).join(', ');
+      return `
+        <div class="fay-card ${isOnline ? 'faying' : ''}" style="margin-bottom:10px">
+          <div class="row" style="justify-content:space-between;margin-top:0">
+            <div>
+              <strong>${esc(f.platform_id)}</strong>
+              <span class="pill ${stClass}">${esc(f.status)}</span>
+              <span class="pill ok">✓ 零原始 hid_ / ifay_ 外露</span>
+            </div>
+            <code class="muted">${esc(f.target_url)}</code>
+          </div>
+          <div class="muted" style="margin-top:4px;font-family:var(--mono);word-break:break-all">
+            渠道身份: <b style="color:var(--accent)">${esc(f.channel_id)}</b>
+          </div>
+          <div class="muted" style="margin-top:4px">
+            公开名片: <b>${esc((f.profile_card && f.profile_card.role) || '(未填头衔)')}</b>
+            ${tagsTxt ? ` · Tags: <code>${esc(tagsTxt)}</code>` : ''}
+          </div>
+          <div class="row" style="margin-top:10px;gap:8px">
+            ${isOnline ? `<button class="btn secondary" onclick="renewPresencePlatform('${esc(f.platform_id)}')">⏳ 续期 (Renew)</button>` : ''}
+            ${isOnline ? `<button class="btn secondary" onclick="checkoutPresencePlatform('${esc(f.platform_id)}', 'HIDE')">🕶️ 仅隐身下线 (HIDE — 撤下展示、保留联系人)</button>` : `<button class="btn ok" onclick="reCheckInHiddenPlatform('${esc(f.platform_id)}')">🔄 重新挂牌上线</button>`}
+            <button class="btn brake" style="padding:6px 12px;font-size:12px" onclick="checkoutPresencePlatform('${esc(f.platform_id)}', 'SEVER')">🔥 清退断联 (SEVER — 立即销毁 chn_ 子密钥并断开未升级联系人)</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  // Direct trusted + burned tombstones summary
+  const burned = pres.burned_facets || [];
+  const tombBox = document.getElementById('pres-burned-tombstones-box');
+  const parts = [];
+  if (directFacets.length) {
+    parts.push(`<div class="muted">🔒 熟人直连专属隔离通道已就绪: ${directFacets.map(d => `<code>[direct:trusted] ${esc(d.channel_id.slice(0, 22))}...</code>`).join(' ')}</div>`);
+  }
+  if (burned.length) {
+    parts.push(`
+      <div style="margin-top:6px">
+        <div class="muted">🪦 已单边熔断销毁的 <code>chn_</code> 子密钥墓碑（种子已全零覆写抹除，不可恢复）：</div>
+        ${burned.slice(-5).reverse().map(b =>
+          `<div class="cap-chip" style="border-color:var(--danger);color:#fca5a5">BURNED [${esc(b.platform_id)}] ${esc(b.channel_id.slice(0, 20))}... (${esc(b.reason)})</div>`
+        ).join('')}
+      </div>
+    `);
+  }
+  tombBox.innerHTML = parts.join('');
+
+  // Peer ledger table
+  const peers = pres.peers || [];
+  const peersBox = document.getElementById('pres-peers-box');
+  if (!peers.length) {
+    peersBox.innerHTML = '<p class="muted">联系人账本为空。可点击右上角「🧪 一键注入求职+社区多渠道建联演示样本（Alice / Bob / Carol）」体验多渠道 OR 与关系升级。</p>';
+  } else {
+    peersBox.innerHTML = `
+      <table class="kv">
+        <tr>
+          <th>外部联系人 (Peer ID)</th>
+          <th>多渠道 OR 实时状态</th>
+          <th>渠道溯源徽章 ([平台] 状态)</th>
+          <th>关系升级操作 (Relationship Promotion)</th>
+        </tr>
+        ${peers.map(p => {
+          const reachPill = p.reachable
+            ? '<span class="pill ok">● 可达 (REACHABLE)</span>'
+            : '<span class="pill danger">✕ 已断联 (DISCONNECTED)</span>';
+          const hasDirect = (p.active_platforms || []).includes('direct:trusted');
+          const promotablePlat = (p.active_platforms || []).find(pl => pl !== 'direct:trusted');
+          const badges = (p.links || []).map(l => {
+            const isAct = l.status === 'ACTIVE' && (p.active_platforms || []).includes(l.platform_id);
+            const isDirect = l.platform_id === 'direct:trusted';
+            const style = isAct
+              ? (isDirect ? 'border-color:#38bdf8;color:#7dd3fc;background:rgba(56,189,248,0.14)' : 'border-color:var(--ok);color:#6ee7b7;background:rgba(16,185,129,0.12)')
+              : 'border-color:var(--danger);color:#fca5a5;text-decoration:line-through;opacity:0.8';
+            const promoHint = l.promoted_from_channel_id ? ` ← 升级自 ${l.promoted_from_channel_id.slice(0, 14)}..` : '';
+            return `<span class="cap-chip" style="${style}">[${esc(l.platform_id)}] ${isAct ? 'ACTIVE' : 'SEVERED'}${esc(promoHint)}</span>`;
+          }).join(' ');
+          const actionHtml = hasDirect
+            ? '<span class="pill merit-pill">⭐ 已升级熟人直连 [direct:trusted]</span>'
+            : (promotablePlat
+                ? `<button class="btn ok" onclick="promotePresencePeer('${esc(p.peer_id)}', '${esc(promotablePlat)}')">⭐ 升级至熟人直连通道 (Promote)</button>`
+                : '<span class="muted">无活跃临时渠道可升级</span>');
+          return `
+            <tr>
+              <td><b>${esc(p.peer_id)}</b></td>
+              <td>${reachPill}</td>
+              <td>${badges}</td>
+              <td>${actionHtml}</td>
+            </tr>
+          `;
+        }).join('')}
+      </table>
+    `;
+  }
+}
+
+async function submitPresenceCheckIn() {
+  const fb = document.getElementById('pres-checkin-feedback');
+  const owner_fay_id = document.getElementById('pres-fay-select').value || null;
+  const platform_id = document.getElementById('pres-platform-id').value.trim();
+  const target_url = document.getElementById('pres-target-url').value.trim() || null;
+  const role = document.getElementById('pres-role').value.trim();
+  const tags = document.getElementById('pres-tags').value.trim();
+  const ttl_sec = Number(document.getElementById('pres-ttl').value || 86400);
+  try {
+    const res = await api('/api/v1/presence/checkin', 'POST', {
+      owner_fay_id,
+      platform_id,
+      target_url,
+      role,
+      tags,
+      ttl_sec
+    });
+    fb.innerHTML = `
+      <div class="ctx-approval" style="border-color:var(--ok)">
+        <b>免注册上线成功 (${esc(res.platform_id)})</b>
+        <span class="pill ok">✓ 零原始 hid_ / ifay_ 外露</span><br/>
+        派生渠道面相: <code>${esc(res.channel_id)}</code><br/>
+        自证公钥: <code>${esc(res.channel_public_key_hex)}</code>
+      </div>
+    `;
+    toast('已通过 chn_ 免注册上线 ' + res.platform_id);
+    await refreshAll();
+  } catch (e) {
+    fb.innerHTML = `<div class="ctx-alert"><b>上线被拦截</b>：${esc(e.message)}</div>`;
+    toast(e.message);
+  }
+}
+
+async function reCheckInHiddenPlatform(platform_id) {
+  document.getElementById('pres-platform-id').value = platform_id;
+  await submitPresenceCheckIn();
+}
+
+async function renewPresencePlatform(platform_id) {
+  try {
+    const res = await api('/api/v1/presence/renew', 'POST', { platform_id, ttl_sec: 86400 });
+    toast(`已续期 ${res.platform_id} (${res.channel_id.slice(0, 14)}...)`);
+    await refreshAll();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function checkoutPresencePlatform(platform_id, mode) {
+  const fb = document.getElementById('pres-checkin-feedback');
+  try {
+    const res = await api('/api/v1/presence/checkout', 'POST', {
+      platform_id,
+      mode,
+      reason: mode === 'SEVER' ? 'dashboard-sovereign-unilateral-sever' : 'dashboard-stealth-hide'
+    });
+    if (mode === 'SEVER') {
+      const rep = res.sever_report || {};
+      const remoteNote = res.remote_checkout_ack
+        ? '远端目录已同步撤牌'
+        : `第三方平台异常 (${esc(res.remote_error || '未响应')}) — 主权单边强制销钥断联已在本地 100% 生效！`;
+      fb.innerHTML = `
+        <div class="ctx-alert" style="border-color:var(--ok)">
+          <b>🔥 渠道 [${esc(res.platform_id)}] 已单边清退并销毁本地 <code>chn_</code> 子密钥！</b><br/>
+          ${remoteNote}<br/>
+          已彻底断联联系人: <code>${esc((rep.disconnected_peers || []).join(', ') || '无')}</code> ·
+          多渠道/已升级保持可达: <code>${esc((rep.still_reachable_peers || []).join(', ') || '无')}</code>
+        </div>
+      `;
+      toast(`已销毁 ${res.platform_id} 的 chn_ 子密钥`);
+    } else {
+      fb.innerHTML = `<div class="ctx-approval"><b>🕶️ 渠道 [${esc(res.platform_id)}] 已隐身撤牌 (HIDE)</b>：公开名片已撤下，既有联系人继续保持可达。</div>`;
+      toast(`已隐身撤牌 ${res.platform_id}`);
+    }
+    await refreshAll();
+  } catch (e) {
+    fb.innerHTML = `<div class="ctx-alert">${esc(e.message)}</div>`;
+    toast(e.message);
+  }
+}
+
+async function togglePresenceOutage(simulate_503) {
+  try {
+    await api('/api/v1/presence/sandbox/outage', 'POST', { simulate_503 });
+    toast(simulate_503 ? '⚡ 已开启模拟第三方平台 503 宕机拒响应' : '已恢复本地沙箱平台正常响应');
+    await refreshAll();
+  } catch (e) {
+    toast(e.message);
+  }
+}
+
+async function seedPresenceDemoPeers() {
+  const fb = document.getElementById('pres-peers-feedback');
+  const owner_fay_id = document.getElementById('pres-fay-select').value || null;
+  try {
+    await api('/api/v1/presence/demo-seed', 'POST', { owner_fay_id });
+    fb.innerHTML = `
+      <div class="ctx-approval" style="border-color:var(--ok)">
+        <b>🧪 已注入多渠道建联样本（Alice / Bob / Carol）！</b>
+        现在可勾选上方「⚡ 模拟第三方平台 503 宕机拒响应」并对 <code>org_zhipin-sandbox</code> 点击「🔥 清退断联 (SEVER)」，观察 Alice 即刻断联、Bob (双渠道 OR) 与 Carol (已 Promote 直连) 依然可达！
+      </div>
+    `;
+    toast('已注入 Alice / Bob / Carol 多渠道演示样本');
+    await refreshAll();
+  } catch (e) {
+    fb.innerHTML = `<div class="ctx-alert">${esc(e.message)}</div>`;
+    toast(e.message);
+  }
+}
+
+async function connectPresencePeerManual() {
+  const fb = document.getElementById('pres-peers-feedback');
+  const peer_id = document.getElementById('pres-connect-peer-id').value.trim();
+  const platform_id = document.getElementById('pres-connect-platform').value;
+  if (!peer_id || !platform_id) return toast('请填写联系人 ID 并选择活跃平台');
+  try {
+    const view = await api('/api/v1/presence/connect-peer', 'POST', { peer_id, platform_id });
+    document.getElementById('pres-connect-peer-id').value = '';
+    fb.innerHTML = `<div class="ctx-approval" style="border-color:var(--ok)">已在 <code>[${esc(platform_id)}]</code> 建立与 <b>${esc(view.peer_id)}</b> 的渠道溯源连接。</div>`;
+    toast('已建联联系人: ' + view.peer_id);
+    await refreshAll();
+  } catch (e) {
+    fb.innerHTML = `<div class="ctx-alert">${esc(e.message)}</div>`;
+    toast(e.message);
+  }
+}
+
+async function promotePresencePeer(peer_id, from_platform_id) {
+  const fb = document.getElementById('pres-peers-feedback');
+  try {
+    const res = await api('/api/v1/presence/promote', 'POST', { peer_id, from_platform_id });
+    fb.innerHTML = `
+      <div class="ctx-approval" style="border-color:var(--ok)">
+        <b>⭐ 关系升级成功</b>：<b>${esc(res.peer_id)}</b> 已从临时渠道 <code>[${esc(res.from_platform_id)}]</code> 升级至独立熟人直连通道 <code>[direct:trusted]</code> (<code>${esc(res.direct_channel_id)}</code>)！
+      </div>
+    `;
+    toast(`已将 ${res.peer_id} 升级至熟人直连通道`);
+    await refreshAll();
+  } catch (e) {
+    fb.innerHTML = `<div class="ctx-alert">${esc(e.message)}</div>`;
+    toast(e.message);
+  }
 }
 
 refreshAll();

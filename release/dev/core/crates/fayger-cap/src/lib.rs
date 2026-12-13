@@ -26,10 +26,11 @@ pub use evaluation::{
     EvaluationRecord, EvaluationRequest, EvidenceStatus, EVALUATION_SCHEMA_VERSION,
 };
 pub use production::{
-    canonical_json, compute_params_sha256, evaluate_production_command, CapErrorCode, CapGrant,
-    ConfirmationAuditSummary, ConsequenceIrreversibility, DomainCategory, FayingGrade,
-    G0SafeStateAction, G0SafeStateDirective, GrantMinGrade, HumanConfirmationProof,
-    MandateBindingModel, ProductionAuditRecord, ProductionDisposition, ProductionEvaluationRequest,
+    canonical_json, compute_params_sha256, evaluate_production_command,
+    is_canonical_channel_facet_id, CapErrorCode, CapGrant, ConfirmationAuditSummary,
+    ConsequenceIrreversibility, DomainCategory, FayingGrade, G0SafeStateAction,
+    G0SafeStateDirective, GrantMinGrade, HumanConfirmationProof, MandateBindingModel,
+    ProductionAuditRecord, ProductionDisposition, ProductionEvaluationRequest,
     ProductionMandateEvidence, ProductionOperationDescriptor, ProductionResourceDescriptor,
     ProductionSafeStateDescriptor, RealExecutionGateConfig, SignedDriverManifest, TrustAnchorStore,
     PRODUCTION_EVALUATION_SCHEMA_VERSION,

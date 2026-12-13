@@ -1,10 +1,10 @@
 # Getting Started with Fayger
 
-**Fayger** (`v0.3.1`) is the cross-platform three-in-one Virtual Runtime Environment (`faygerd` daemon + `fayger` CLI + embedded **FayGer Dashboard** & `/mobile` **Pocket Guardian** Web Console) for Fay (`iFay` and `coFay`). It ingests portable **BuF (Built-up Fay)** artifacts and declarative **FayManifest** assembly descriptors, providing unified cryptographic verification, **Ego** + External LLM brain orchestration, native OS permission probing, **CAP**-gated hardware/OS/desktop application control, **GMChain** + **MeriToken** (`μ`) standing & priority consumption, and tamper-evident SHA-256 audit chains across macOS, Linux, Windows, mobile companions, server, and embodied hardware **Host** devices.
+**Fayger** (`v0.3.2`) is the cross-platform three-in-one Virtual Runtime Environment (`faygerd` daemon + `fayger` CLI + embedded **FayGer Dashboard** & `/mobile` **Pocket Guardian** Web Console) for Fay (`iFay` and `coFay`). It ingests portable **BuF (Built-up Fay)** artifacts and declarative **FayManifest** assembly descriptors, providing unified cryptographic verification, registration-free **Presence** (`/.well-known/ifay-presence/*`) with channel-scoped **`chn_` Facets** & unilateral **`SEVER`** disconnect, **Ego** + External LLM brain orchestration, native OS permission probing, **CAP**-gated hardware/OS/desktop application control, **GMChain** + **MeriToken** (`μ`) standing & priority consumption, and tamper-evident SHA-256 audit chains across macOS, Linux, Windows, mobile companions, server, and embodied hardware **Host** devices.
 
 > Terminology Note: **Host** strictly denotes the terminal device or application process inhabited by a Fay; the natural person is always referred to as the **Human Prime**.
 
-## Desktop Install & Graphical App (`v0.3.1` — macOS `.dmg` / Linux / Windows)
+## Desktop Install & Graphical App (`v0.3.2` — macOS `.dmg` / Linux / Windows)
 
 **macOS Graphical App (`FayGer.app` on Apple Silicon):**
 - Download **`FayGer-macos-arm64.dmg`** from GitHub Releases, drag `FayGer.app` into `/Applications`, and open it directly (packaged via [`scripts/package-macos-dmg.sh`](../../scripts/package-macos-dmg.sh)).

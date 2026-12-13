@@ -65,7 +65,7 @@ pub struct CompanionEndpointStatus {
 pub struct DoctorReport {
     /// 报告 schema 版本（`"fayger-doctor/1.0"`）。
     pub schema_version: String,
-    /// 带 `v` 前缀的版本字符串（如 `"v0.3.1"`）。
+    /// 带 `v` 前缀的版本字符串（如 `"v0.3.2"`）。
     pub fayger_version: String,
     /// 操作系统标识（`std::env::consts::OS`）。
     pub os: String,
